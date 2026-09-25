@@ -291,7 +291,9 @@ final class Settings_Page {
 		echo '<div class="woassistcart-ai-main">';
 		$this->render_wp_notices();
 		$this->render_section( $section );
-		echo '</div></div></div>';
+		echo '</div>';
+		$this->render_pro_sidebar();
+		echo '</div></div>';
 	}
 
 	/**
@@ -577,11 +579,40 @@ final class Settings_Page {
 
 		$dismiss = wp_nonce_url( add_query_arg( 'woassistcart_ai_dismiss_pro', '1' ), 'woassistcart_ai_dismiss_pro' );
 
-		echo '<div class="notice notice-info"><p>';
-		echo esc_html__( 'Cart recovery, semantic search, sales playbooks and analytics ship in the separate Pro add-on.', 'woassistcart-ai' );
-		echo ' <a href="' . esc_url( 'https://wooassistant.com/' ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Learn about Pro', 'woassistcart-ai' ) . '</a>';
-		echo ' · <a href="' . esc_url( $dismiss ) . '">' . esc_html__( 'Dismiss', 'woassistcart-ai' ) . '</a>';
-		echo '</p></div>';
+		echo '<div class="woassistcart-ai-pro-notice">';
+		echo '<div class="woassistcart-ai-pro-notice-content">';
+		echo '<div class="woassistcart-ai-pro-notice-icon">';
+		echo '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">';
+		echo '<path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="currentColor"/>';
+		echo '</svg>';
+		echo '</div>';
+		echo '<div class="woassistcart-ai-pro-notice-text">';
+		echo '<strong>' . esc_html__( '🚀 Unlock Pro Features:', 'woassistcart-ai' ) . '</strong> ';
+		echo esc_html__( 'Cart recovery, semantic search, sales playbooks and analytics are available in the Pro version.', 'woassistcart-ai' );
+		echo '</div>';
+		echo '<div class="woassistcart-ai-pro-notice-actions">';
+		printf(
+			'<a href="%s" class="woassistcart-ai-pro-notice-button" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( 'https://wooassistant.com/' ),
+			esc_html__( 'Learn More', 'woassistcart-ai' )
+		);
+		printf(
+			'<a href="%s" class="woassistcart-ai-pro-notice-button woassistcart-ai-pro-notice-button-demo" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( 'https://wooassistant.com/demo/' ),
+			esc_html__( 'View Demo', 'woassistcart-ai' )
+		);
+		echo '</div>';
+		echo '</div>';
+		printf(
+			'<button type="button" class="woassistcart-ai-pro-notice-dismiss" onclick="location.href=\'%s\';" aria-label="%s">
+				<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+					<path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+				</svg>
+			</button>',
+			esc_url( $dismiss ),
+			esc_attr__( 'Dismiss', 'woassistcart-ai' )
+		);
+		echo '</div>';
 	}
 
 	/**
@@ -660,6 +691,126 @@ final class Settings_Page {
 		}
 
 		echo '</nav>';
+	}
+
+	/**
+	 * Renders the Pro features sidebar.
+	 *
+	 * @since 1.0.2
+	 *
+	 * @return void
+	 */
+	private function render_pro_sidebar(): void {
+		echo '<aside class="woassistcart-ai-pro-sidebar">';
+		echo '<div class="woassistcart-ai-pro-box">';
+		
+		printf(
+			'<div class="woassistcart-ai-pro-badge">%s</div>',
+			esc_html__( 'WOASSISTCART PRO', 'woassistcart-ai' )
+		);
+		
+		printf(
+			'<h3 class="woassistcart-ai-pro-title">%s</h3>',
+			esc_html__( 'AI shopping assistant for WooCommerce', 'woassistcart-ai' )
+		);
+		
+		printf(
+			'<p class="woassistcart-ai-pro-subtitle">%s</p>',
+			esc_html__( 'Unlock powerful AI features to boost sales, recover abandoned carts, and provide exceptional customer experience.', 'woassistcart-ai' )
+		);
+		
+		echo '<div class="woassistcart-ai-pro-features">';
+		
+		$pro_features = array(
+			array(
+				'icon'  => '🎯',
+				'title' => __( 'Semantic Product Search', 'woassistcart-ai' ),
+				'desc'  => __( 'Intent-based discovery that understands what customers mean, not just keywords', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '🤖',
+				'title' => __( 'AI Sales Agent', 'woassistcart-ai' ),
+				'desc'  => __( 'Guided selling with smart questions that lead to perfect product matches', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '📋',
+				'title' => __( 'Sales Playbooks', 'woassistcart-ai' ),
+				'desc'  => __( 'Create structured selling experiences for different products and scenarios', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '💰',
+				'title' => __( 'Smart Upsell & Cross-Sell', 'woassistcart-ai' ),
+				'desc'  => __( 'AI-powered recommendations that increase average order value naturally', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '🛒',
+				'title' => __( 'Cart Recovery', 'woassistcart-ai' ),
+				'desc'  => __( 'Automated campaigns to bring back customers who abandoned their carts', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '🔔',
+				'title' => __( 'Back-in-Stock Alerts', 'woassistcart-ai' ),
+				'desc'  => __( 'Never miss a sale with automated availability notifications', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '📊',
+				'title' => __( 'Analytics & Attribution', 'woassistcart-ai' ),
+				'desc'  => __( 'Track AI assistant performance and revenue impact with detailed insights', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '📚',
+				'title' => __( 'AI Knowledge Base', 'woassistcart-ai' ),
+				'desc'  => __( 'Train your assistant with product docs, policies, and expert knowledge', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '🎙️',
+				'title' => __( 'Voice & Image Search', 'woassistcart-ai' ),
+				'desc'  => __( 'Let customers shop using voice commands or product images', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '🌍',
+				'title' => __( 'Advanced Multilingual', 'woassistcart-ai' ),
+				'desc'  => __( 'Serve international customers with enhanced language capabilities', 'woassistcart-ai' ),
+			),
+			array(
+				'icon'  => '⚡',
+				'title' => __( 'Priority Support', 'woassistcart-ai' ),
+				'desc'  => __( 'Get faster responses and dedicated assistance from our team', 'woassistcart-ai' ),
+			),
+		);
+		
+		foreach ( $pro_features as $feature ) {
+			printf(
+				'<div class="woassistcart-ai-pro-feature">
+					<div class="woassistcart-ai-pro-feature-icon">%s</div>
+					<div class="woassistcart-ai-pro-feature-content">
+						<h4 class="woassistcart-ai-pro-feature-title">%s</h4>
+						<p class="woassistcart-ai-pro-feature-desc">%s</p>
+					</div>
+				</div>',
+				esc_html( $feature['icon'] ),
+				esc_html( $feature['title'] ),
+				esc_html( $feature['desc'] )
+			);
+		}
+		
+		echo '</div>';
+		
+		echo '<div class="woassistcart-ai-pro-buttons">';
+		printf(
+			'<a href="%s" class="woassistcart-ai-pro-button woassistcart-ai-pro-button-primary" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( 'https://wooassistant.com/' ),
+			esc_html__( 'Upgrade to Pro', 'woassistcart-ai' )
+		);
+		printf(
+			'<a href="%s" class="woassistcart-ai-pro-button woassistcart-ai-pro-button-secondary" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( 'https://wooassistant.com/demo/' ),
+			esc_html__( 'View Demo', 'woassistcart-ai' )
+		);
+		echo '</div>';
+		
+		echo '</div>';
+		echo '</aside>';
 	}
 
 	/**

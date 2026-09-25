@@ -2,7 +2,7 @@
 /**
  * Plugin Name:          WoAssistCart AI
  * Description:          AI shopping assistant for WooCommerce. The assistant understands customer intent and calls approved tools; WooCommerce remains the single source of truth for products, prices, stock, variations, carts and orders.
- * Version:              1.0.2
+ * Version:              1.0.3
  * Requires at least:    6.2
  * Requires PHP:         8.1
  * Author:               wprobust
@@ -26,7 +26,7 @@ if ( defined( 'WOASSISTCART_AI_VERSION' ) ) {
 	return;
 }
 
-define( 'WOASSISTCART_AI_VERSION', '1.0.2' );
+define( 'WOASSISTCART_AI_VERSION', '1.0.3' );
 define( 'WOASSISTCART_AI_DB_VERSION', 1 );
 define( 'WOASSISTCART_AI_PLUGIN_FILE', __FILE__ );
 define( 'WOASSISTCART_AI_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
