@@ -163,28 +163,168 @@ final class Catalog_Query implements Catalog_Query_Interface {
 			remove_filter( 'posts_clauses', $clauses_filter );
 		}
 
-		if ( is_object( $result ) && isset( $result->products, $result->total ) ) {
-			$ids = array_values( array_filter( array_map( 'absint', (array) $result->products ) ) );
+		$ids   = array();
+		$total = 0;
 
-			return array(
-				'ids'   => $ids,
-				'total' => max( 0, (int) $result->total ),
-			);
+		if ( is_object( $result ) && isset( $result->products, $result->total ) ) {
+			$ids   = array_values( array_filter( array_map( 'absint', (array) $result->products ) ) );
+			$total = max( 0, (int) $result->total );
+		} elseif ( is_array( $result ) ) {
+			$ids   = array_values( array_filter( array_map( 'absint', $result ) ) );
+			$total = count( $ids );
 		}
 
-		if ( is_array( $result ) ) {
-			$ids = array_values( array_filter( array_map( 'absint', $result ) ) );
+		if ( ! empty( $wc_args['s'] ) && is_string( $wc_args['s'] ) ) {
+			$stock = isset( $args['stock_status'] ) ? sanitize_key( (string) $args['stock_status'] ) : '';
+			$words = $this->word_match_ids( $wc_args['s'], $limit, $min_price, $max_price, $stock );
 
-			return array(
-				'ids'   => $ids,
-				'total' => count( $ids ),
-			);
+			// A word shorter than 4 characters is dropped by MySQL fulltext, so the
+			// native result list is not a match for that word.
+			if ( $this->has_short_word( $wc_args['s'] ) ) {
+				if ( array() !== $words ) {
+					$ids   = $words;
+					$total = count( $words );
+				}
+			} else {
+				$ids   = array_values( array_unique( array_merge( $words, $ids ) ) );
+				$ids   = array_slice( $ids, 0, $limit );
+				$total = max( $total, count( $ids ) );
+			}
 		}
 
 		return array(
-			'ids'   => array(),
-			'total' => 0,
+			'ids'   => $ids,
+			'total' => $total,
 		);
+	}
+
+	/**
+	 * Whether any search word is shorter than MySQL's usual fulltext minimum.
+	 *
+	 * @since 1.0.7
+	 *
+	 * @param string $search Shopper keyword.
+	 * @return bool
+	 */
+	private function has_short_word( string $search ): bool {
+		$tokens = preg_split( '/\s+/u', strtolower( trim( $search ) ) );
+		$tokens = is_array( $tokens ) ? $tokens : array();
+
+		foreach ( $tokens as $token ) {
+			$token = trim( (string) $token, " \t\n\r\0\x0B.,!?" );
+
+			if ( strlen( $token ) >= 2 && strlen( $token ) < 4 ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Finds products whose title, description, category, or tag contains each search word.
+	 *
+	 * WooCommerce keyword search uses MySQL fulltext, which skips words shorter
+	 * than ft_min_word_len (often 4). "Bag" would otherwise miss "Quilted Crossbody Bag".
+	 *
+	 * @since 1.0.7
+	 *
+	 * @param string     $search       Shopper keyword.
+	 * @param int        $limit        Maximum IDs.
+	 * @param float|null $min_price    Minimum price.
+	 * @param float|null $max_price    Maximum price.
+	 * @param string     $stock_status instock|outofstock|onbackorder|''.
+	 * @return int[]
+	 */
+	private function word_match_ids( string $search, int $limit, ?float $min_price, ?float $max_price, string $stock_status ): array {
+		global $wpdb;
+
+		$tokens = preg_split( '/\s+/u', strtolower( trim( $search ) ) );
+		$tokens = is_array( $tokens ) ? $tokens : array();
+		$clean  = array();
+
+		foreach ( $tokens as $token ) {
+			$token = trim( (string) $token, " \t\n\r\0\x0B.,!?" );
+
+			if ( strlen( $token ) < 2 || isset( $clean[ $token ] ) ) {
+				continue;
+			}
+
+			$clean[ $token ] = true;
+
+			if ( count( $clean ) >= 6 ) {
+				break;
+			}
+		}
+
+		if ( array() === $clean ) {
+			return array();
+		}
+
+		$where = array();
+		$args  = array();
+
+		foreach ( array_keys( $clean ) as $token ) {
+			$like    = '%' . $wpdb->esc_like( $token ) . '%';
+			$where[] = "(p.post_title LIKE %s OR p.post_excerpt LIKE %s OR p.post_content LIKE %s OR EXISTS (
+				SELECT 1 FROM {$wpdb->term_relationships} tr
+				INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+				INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id
+				WHERE tr.object_id = p.ID
+				AND tt.taxonomy IN ('product_cat','product_tag')
+				AND (t.name LIKE %s OR t.slug LIKE %s)
+			))";
+			array_push( $args, $like, $like, $like, $like, $like );
+		}
+
+		$join  = '';
+		$extra = '';
+
+		if ( isset( $wpdb->wc_product_meta_lookup ) && ( null !== $min_price || null !== $max_price || in_array( $stock_status, array( 'instock', 'outofstock', 'onbackorder' ), true ) ) ) {
+			$join = " LEFT JOIN {$wpdb->wc_product_meta_lookup} woassistcart_ai_word ON woassistcart_ai_word.product_id = p.ID ";
+
+			if ( null !== $min_price ) {
+				$extra .= $wpdb->prepare( ' AND woassistcart_ai_word.max_price >= %f ', $min_price );
+			}
+
+			if ( null !== $max_price ) {
+				$extra .= $wpdb->prepare( ' AND woassistcart_ai_word.min_price <= %f ', $max_price );
+			}
+
+			if ( 'instock' === $stock_status ) {
+				$extra .= " AND (woassistcart_ai_word.stock_status = 'instock' OR woassistcart_ai_word.stock_status IS NULL OR woassistcart_ai_word.stock_status = '') ";
+			} elseif ( in_array( $stock_status, array( 'outofstock', 'onbackorder' ), true ) ) {
+				$extra .= $wpdb->prepare( ' AND woassistcart_ai_word.stock_status = %s ', $stock_status );
+			}
+		}
+
+		$first      = (string) array_key_first( $clean );
+		$title_like = '%' . $wpdb->esc_like( $first ) . '%';
+		$args[]     = $title_like;
+		$args[]     = max( 1, $limit );
+
+		$sql = "SELECT DISTINCT p.ID FROM {$wpdb->posts} p {$join}
+			WHERE p.post_type = 'product' AND p.post_status = 'publish'
+			AND " . implode( ' AND ', $where ) . $extra . "
+			AND p.ID NOT IN (
+				SELECT tr.object_id FROM {$wpdb->term_relationships} tr
+				INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+				INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id
+				WHERE tt.taxonomy = 'product_visibility' AND t.slug IN ('exclude-from-search','exclude-from-catalog')
+			)
+			ORDER BY CASE WHEN p.post_title LIKE %s THEN 0 ELSE 1 END, p.post_title ASC
+			LIMIT %d";
+
+		$prepared = call_user_func_array( array( $wpdb, 'prepare' ), array_merge( array( $sql ), $args ) );
+
+		if ( ! is_string( $prepared ) || '' === $prepared ) {
+			return array();
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Prepared above. Live LIKE search of core product tables; fulltext skips short words, and stock, price, and visibility must stay current.
+		$ids = $wpdb->get_col( $prepared );
+
+		return array_values( array_filter( array_map( 'absint', is_array( $ids ) ? $ids : array() ) ) );
 	}
 
 	/**

@@ -12,6 +12,7 @@ use WoassistcartAi\Language\Fallback_Messages;
 use WoassistcartAi\Language\Language_Catalog;
 use WoassistcartAi\Language\Language_Decision;
 use WoassistcartAi\Language\Language_Resolver;
+use WoassistcartAi\Search\Search_Example_Generator;
 use WoassistcartAi\Security\Nonce_Manager;
 use WoassistcartAi\Settings;
 use WoassistcartAi\WooCommerce\Cart_Session_Proof;
@@ -70,22 +71,32 @@ final class Config_Controller extends Abstract_Controller {
 	private Quick_Actions $quick_actions;
 
 	/**
+	 * Store catalog phrases for the search panel.
+	 *
+	 * @since 1.0.6
+	 * @var Search_Example_Generator|null
+	 */
+	private ?Search_Example_Generator $examples;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.2.0
 	 *
-	 * @param Error_Mapper  $errors        Error mapper.
-	 * @param Settings      $settings      Settings.
-	 * @param Nonce_Manager $nonces        Nonce manager.
-	 * @param Permissions   $permissions   Permission callbacks.
-	 * @param Quick_Actions $quick_actions Quick actions.
+	 * @param Error_Mapper                  $errors        Error mapper.
+	 * @param Settings                      $settings      Settings.
+	 * @param Nonce_Manager                 $nonces        Nonce manager.
+	 * @param Permissions                   $permissions   Permission callbacks.
+	 * @param Quick_Actions                 $quick_actions Quick actions.
+	 * @param Search_Example_Generator|null $examples      Catalog example phrases.
 	 */
 	public function __construct(
 		Error_Mapper $errors,
 		Settings $settings,
 		Nonce_Manager $nonces,
 		Permissions $permissions,
-		Quick_Actions $quick_actions
+		Quick_Actions $quick_actions,
+		?Search_Example_Generator $examples = null
 	) {
 		parent::__construct( $errors );
 
@@ -93,6 +104,7 @@ final class Config_Controller extends Abstract_Controller {
 		$this->nonces        = $nonces;
 		$this->permissions   = $permissions;
 		$this->quick_actions = $quick_actions;
+		$this->examples      = $examples;
 		$this->rest_base     = 'config';
 	}
 
@@ -174,7 +186,11 @@ final class Config_Controller extends Abstract_Controller {
 						'stockAlerts' => false,
 						'sales'     => false,
 						'ai'        => (bool) apply_filters( 'woassistcart_ai_ai_configured', false ),
+						'nlSearch'  => $this->settings->get_bool( 'nl_search_enabled', true )
+							&& $this->settings->get_bool( 'nl_search_icon', true )
+							&& $this->settings->is_tool_enabled( 'search_products' ),
 					),
+					'nlSearch'     => $this->nl_search_payload(),
 					'appearance'   => $this->settings->widget_appearance(),
 					'quickActions' => $this->quick_actions->public_buttons(),
 					'language'     => $this->language_config( $decision ),
@@ -396,6 +412,52 @@ final class Config_Controller extends Abstract_Controller {
 			'chatMenu'         => __( 'Chat options', 'woassistcart-ai' ),
 			'clearChat'        => __( 'Clear chat', 'woassistcart-ai' ),
 			'clearChatHelp'    => __( 'Resets your chat and improves responses.', 'woassistcart-ai' ),
+			'searchOpen'       => __( 'Search products', 'woassistcart-ai' ),
+			'searchClose'      => __( 'Close search', 'woassistcart-ai' ),
+			'searchPlaceholder'=> __( 'Search for products…', 'woassistcart-ai' ),
+			'searchSubmit'     => __( 'Search', 'woassistcart-ai' ),
+			'searchTry'        => __( 'Try one of these', 'woassistcart-ai' ),
+			'searchLoading'    => __( 'Searching the catalog…', 'woassistcart-ai' ),
+			'searchNoResults'  => __( 'No products found.', 'woassistcart-ai' ),
+			'searchNoHint'     => __( 'Try a broader search or remove a price or color restriction.', 'woassistcart-ai' ),
+			'searchSimilar'    => __( 'No exact matches. Here are some similar products.', 'woassistcart-ai' ),
+			'searchError'      => __( 'Search could not be completed. Please try again.', 'woassistcart-ai' ),
+			/* translators: %s: shopper search phrase. */
+			'searchResultsFor' => __( 'Search results for “%s”', 'woassistcart-ai' ),
+			'searchAlt'        => __( 'Try these alternatives', 'woassistcart-ai' ),
+		);
+	}
+
+	/**
+	 * Copy for the search panel. Empty merchant fields use translated defaults.
+	 *
+	 * @since 1.0.6
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function nl_search_payload(): array {
+		$heading = $this->settings->get_string( 'nl_search_heading', '' );
+		$copy    = $this->settings->get_string( 'nl_search_description', '' );
+		$stored  = $this->settings->get( 'nl_search_examples', array() );
+		$examples = array();
+
+		if ( is_array( $stored ) ) {
+			foreach ( $stored as $line ) {
+				if ( is_string( $line ) && '' !== $line ) {
+					$examples[] = $line;
+				}
+			}
+		}
+
+		if ( array() === $examples && $this->examples ) {
+			$examples = $this->examples->panel_examples();
+		}
+
+		return array(
+			'heading'     => '' !== $heading ? $heading : __( 'Search the way you shop', 'woassistcart-ai' ),
+			'description' => '' !== $copy ? $copy : __( 'Tell us what you\'re looking for in plain words. Add a price, color, size, occasion, or anything else.', 'woassistcart-ai' ),
+			'examples'    => $examples,
+			'explain'     => $this->settings->get_bool( 'nl_search_explain', true ),
 		);
 	}
 

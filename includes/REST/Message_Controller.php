@@ -276,6 +276,7 @@ final class Message_Controller extends Abstract_Controller {
 					'language_dir'    => $decision->dir,
 					'language_source' => $decision->source,
 					'search_examples' => $built['examples'],
+					'notice'          => 'ai_api',
 				)
 			);
 

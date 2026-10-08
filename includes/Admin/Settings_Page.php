@@ -360,6 +360,13 @@ final class Settings_Page {
 			'search_fallback_enabled'     => ! empty( $input['search_fallback_enabled'] ),
 			'search_ai_timeout'           => $this->clamp_int( $input['search_ai_timeout'] ?? 0, 0, 60 ),
 			'dynamic_search_examples'     => ! empty( $input['dynamic_search_examples'] ),
+			'nl_search_enabled'           => ! empty( $input['nl_search_enabled'] ),
+			'nl_search_icon'              => ! empty( $input['nl_search_icon'] ),
+			'nl_search_heading'           => $this->clamp_text( isset( $input['nl_search_heading'] ) ? (string) $input['nl_search_heading'] : '', 80 ),
+			'nl_search_description'       => $this->clamp_textarea( isset( $input['nl_search_description'] ) ? (string) $input['nl_search_description'] : '', 240 ),
+			'nl_search_examples'          => $this->sanitize_nl_examples( $input['nl_search_examples'] ?? '' ),
+			'nl_search_per_page'          => $this->clamp_int( $input['nl_search_per_page'] ?? 8, 1, 12 ),
+			'nl_search_explain'           => ! empty( $input['nl_search_explain'] ),
 			'rec_enabled'                 => ! empty( $input['rec_enabled'] ),
 			'rec_max_results'             => $this->clamp_int( $input['rec_max_results'] ?? 3, 1, 4 ),
 			'rec_product_page'            => ! empty( $input['rec_product_page'] ),
@@ -1356,6 +1363,13 @@ final class Settings_Page {
 			'search_include_out_of_stock',
 			'search_fallback_enabled',
 			'dynamic_search_examples',
+			'nl_search_enabled',
+			'nl_search_icon',
+			'nl_search_heading',
+			'nl_search_description',
+			'nl_search_examples',
+			'nl_search_per_page',
+			'nl_search_explain',
 		);
 
 		Ui::card_open(
@@ -1396,6 +1410,61 @@ final class Settings_Page {
 			__( 'Dynamic Search Examples', 'woassistcart-ai' ),
 			$this->settings->get_bool( 'dynamic_search_examples', true ),
 			__( 'Show store-specific product search examples when the AI assistant is unavailable.', 'woassistcart-ai' )
+		);
+
+		echo '<h3 class="woassistcart-ai-color-panel-title">' . esc_html__( 'AI Product Search', 'woassistcart-ai' ) . '</h3>';
+		echo '<p class="woassistcart-ai-help">' . esc_html__( 'Opens from the search icon beside the cart. Queries use the same WooCommerce catalog search as chat, including price, color, size and attributes. This does not call the AI provider.', 'woassistcart-ai' ) . '</p>';
+
+		Ui::field_toggle(
+			$name . '[nl_search_enabled]',
+			__( 'Enable natural language search', 'woassistcart-ai' ),
+			$this->settings->get_bool( 'nl_search_enabled', true ),
+			__( 'Shoppers can describe a product in their own words.', 'woassistcart-ai' )
+		);
+
+		Ui::field_toggle(
+			$name . '[nl_search_icon]',
+			__( 'Show search icon', 'woassistcart-ai' ),
+			$this->settings->get_bool( 'nl_search_icon', true ),
+			__( 'Places the search button immediately left of the cart icon.', 'woassistcart-ai' )
+		);
+
+		Ui::field_text(
+			$name . '[nl_search_heading]',
+			__( 'Search heading', 'woassistcart-ai' ),
+			$this->settings->get_string( 'nl_search_heading', '' ),
+			__( 'Leave blank to use “Search the way you shop”.', 'woassistcart-ai' )
+		);
+
+		Ui::field_textarea(
+			$name . '[nl_search_description]',
+			__( 'Search description', 'woassistcart-ai' ),
+			$this->settings->get_string( 'nl_search_description', '' ),
+			__( 'Leave blank for the built-in description.', 'woassistcart-ai' )
+		);
+
+		$stored_examples = $this->settings->get( 'nl_search_examples', array() );
+		Ui::field_textarea(
+			$name . '[nl_search_examples]',
+			__( 'Example search queries', 'woassistcart-ai' ),
+			is_array( $stored_examples ) ? implode( "\n", $stored_examples ) : '',
+			__( 'One example per line. Leave blank to use this store’s product and category names. Up to 8.', 'woassistcart-ai' )
+		);
+
+		Ui::field_number(
+			$name . '[nl_search_per_page]',
+			__( 'Results per search', 'woassistcart-ai' ),
+			$this->settings->get_int( 'nl_search_per_page', 8 ),
+			1,
+			12,
+			__( 'How many products the search panel shows.', 'woassistcart-ai' )
+		);
+
+		Ui::field_toggle(
+			$name . '[nl_search_explain]',
+			__( 'Show why a product matched', 'woassistcart-ai' ),
+			$this->settings->get_bool( 'nl_search_explain', true ),
+			__( 'Adds a short note on each card when the catalog search includes one.', 'woassistcart-ai' )
 		);
 
 		if ( ! $this->has_usable_provider() ) {
@@ -2594,6 +2663,42 @@ final class Settings_Page {
 	 * @param mixed $value Raw value.
 	 * @return string
 	 */
+	/**
+	 * Example chips, one phrase per line.
+	 *
+	 * @since 1.0.6
+	 *
+	 * @param mixed $value Raw textarea.
+	 * @return string[]
+	 */
+	private function sanitize_nl_examples( mixed $value ): array {
+		$lines = preg_split( '/\r\n|\r|\n/', is_string( $value ) ? $value : '' );
+		$lines = is_array( $lines ) ? $lines : array();
+		$out   = array();
+
+		foreach ( $lines as $line ) {
+			$line = sanitize_text_field( (string) $line );
+
+			if ( function_exists( 'mb_substr' ) ) {
+				$line = mb_substr( $line, 0, 80 );
+			} else {
+				$line = substr( $line, 0, 80 );
+			}
+
+			if ( '' === $line || in_array( $line, $out, true ) ) {
+				continue;
+			}
+
+			$out[] = $line;
+
+			if ( count( $out ) >= 8 ) {
+				break;
+			}
+		}
+
+		return $out;
+	}
+
 	private function sanitize_search_mode( mixed $value ): string {
 		$mode = sanitize_key( (string) $value );
 

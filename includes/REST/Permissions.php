@@ -230,6 +230,24 @@ final class Permissions {
 	}
 
 	/**
+	 * Guards the storefront search panel.
+	 *
+	 * @since 1.0.6
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_catalog_search( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'catalog_search' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'products.search', $request );
+			}
+		}
+
+		return $this->filter( true, 'products.search', $request );
+	}
+
+	/**
 	 * Guards back-in-stock alert subscriptions.
 	 *
 	 * @since 0.10.2

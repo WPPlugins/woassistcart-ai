@@ -152,6 +152,13 @@ final class Settings {
 			'widget_color_launcher_icon'   => '',
 			'quick_actions'                => \WoassistcartAi\Frontend\Quick_Actions::defaults(),
 			'search_mode'                  => 'automatic',
+			'nl_search_enabled'            => true,
+			'nl_search_icon'               => true,
+			'nl_search_heading'            => '',
+			'nl_search_description'        => '',
+			'nl_search_examples'           => array(),
+			'nl_search_per_page'           => 8,
+			'nl_search_explain'            => true,
 		) + self::search_defaults() + self::recommendation_defaults() + self::recovery_defaults() + self::analytics_defaults();
 	}
 

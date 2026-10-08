@@ -88,7 +88,7 @@ final class Catalog_Search_Service implements Search_Service_Interface {
 	 * @return Search_Result
 	 */
 	public function search( Search_Criteria $criteria ): Search_Result {
-		$key = $criteria->cache_key();
+		$key = 'w2' . $criteria->cache_key();
 
 		$cached = $this->cache->get( self::CACHE_GROUP, $key );
 

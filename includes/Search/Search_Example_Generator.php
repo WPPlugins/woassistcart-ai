@@ -24,7 +24,9 @@ final class Search_Example_Generator {
 
 	public const CACHE_GROUP = 'catalog';
 	public const CACHE_KEY   = 'search_examples_v2';
+	public const PANEL_CACHE_KEY = 'search_panel_examples_v1';
 	public const MAX         = 4;
+	public const PANEL_MAX   = 6;
 
 	/**
 	 * Settings.
@@ -139,6 +141,27 @@ final class Search_Example_Generator {
 	 */
 	public function invalidate(): void {
 		$this->cache->delete( self::CACHE_GROUP, self::CACHE_KEY );
+		$this->cache->delete( self::CACHE_GROUP, self::PANEL_CACHE_KEY );
+	}
+
+	/**
+	 * Short chips for the search panel, taken from this store’s categories and products.
+	 *
+	 * @since 1.0.6
+	 *
+	 * @return string[]
+	 */
+	public function panel_examples(): array {
+		$cached = $this->cache->get( self::CACHE_GROUP, self::PANEL_CACHE_KEY, null );
+
+		if ( is_array( $cached ) ) {
+			return $this->sanitize_list( $cached, self::PANEL_MAX );
+		}
+
+		$built = $this->build_panel_examples();
+		$this->cache->set( self::CACHE_GROUP, self::PANEL_CACHE_KEY, $built, $this->ttl(), true );
+
+		return $built;
 	}
 
 	/**
@@ -314,6 +337,40 @@ final class Search_Example_Generator {
 	 * @return string[]
 	 */
 	private function build_from_store(): array {
+		$rows = $this->catalog_rows();
+
+		if ( array() === $rows ) {
+			return array();
+		}
+
+		return self::from_catalog( $rows['categories'], $rows['products'], $this->currency_symbol() );
+	}
+
+	/**
+	 * Search-panel chips from the same catalog sample. No invented phrases.
+	 *
+	 * @since 1.0.6
+	 *
+	 * @return string[]
+	 */
+	private function build_panel_examples(): array {
+		$rows = $this->catalog_rows();
+
+		if ( array() === $rows ) {
+			return array();
+		}
+
+		return self::panel_from_catalog( $rows['categories'], $rows['products'], $this->currency_symbol() );
+	}
+
+	/**
+	 * Samples published categories, tags, and products.
+	 *
+	 * @since 1.0.6
+	 *
+	 * @return array{categories:array<int,array{name:string,count:int}>,products:array<int,array{name:string,price:float,attributes:array<string,string>}>}|array{}
+	 */
+	private function catalog_rows(): array {
 		if ( ! function_exists( 'wc_get_products' ) ) {
 			return array();
 		}
@@ -440,7 +497,90 @@ final class Search_Example_Generator {
 			}
 		}
 
-		return self::from_catalog( $categories, $products, $this->currency_symbol() );
+		return array(
+			'categories' => $categories,
+			'products'   => $products,
+		);
+	}
+
+	/**
+	 * Category names first, then short product names, then one real price phrase.
+	 *
+	 * @since 1.0.6
+	 *
+	 * @param array<int,array{name?:string,count?:int}>                                               $categories Categories and tags.
+	 * @param array<int,array{name?:string,price?:float|int|string,attributes?:array<string,string>}> $products   Products.
+	 * @param string                                                                                  $currency   Currency symbol.
+	 * @return string[]
+	 */
+	private static function panel_from_catalog( array $categories, array $products, string $currency ): array {
+		$phrases = array();
+		$seen    = array();
+
+		foreach ( $categories as $category ) {
+			$label = self::chip_label( isset( $category['name'] ) ? (string) $category['name'] : '' );
+
+			if ( '' === $label || self::looks_like_duplicate( self::normalize_label( $label ), $seen ) ) {
+				continue;
+			}
+
+			self::push_unique( $phrases, $seen, $label );
+
+			if ( count( $phrases ) >= 4 ) {
+				break;
+			}
+		}
+
+		foreach ( $products as $product ) {
+			$label = self::chip_label( isset( $product['name'] ) ? (string) $product['name'] : '' );
+
+			if ( '' === $label || self::looks_like_duplicate( self::normalize_label( $label ), $seen ) ) {
+				continue;
+			}
+
+			self::push_unique( $phrases, $seen, $label );
+
+			if ( count( $phrases ) >= 5 ) {
+				break;
+			}
+		}
+
+		$price = self::price_example( $categories, $products, $currency );
+
+		if ( '' !== $price ) {
+			self::push_unique( $phrases, $seen, $price );
+		}
+
+		return array_slice( $phrases, 0, self::PANEL_MAX );
+	}
+
+	/**
+	 * Keeps a chip short enough to tap. Drops the tail after a comma or long dash.
+	 *
+	 * @since 1.0.6
+	 *
+	 * @param string $value Raw catalog name.
+	 * @return string
+	 */
+	private static function chip_label( string $value ): string {
+		$value = trim( wp_strip_all_tags( $value ) );
+		$value = preg_replace( '/\s+/u', ' ', $value ) ?? $value;
+		$parts = preg_split( '/\s+[–—-]\s+|,/', $value );
+		$value = is_array( $parts ) && isset( $parts[0] ) ? trim( (string) $parts[0] ) : $value;
+		$words = preg_split( '/\s+/u', $value );
+		$words = is_array( $words ) ? $words : array();
+
+		if ( count( $words ) > 5 ) {
+			$value = implode( ' ', array_slice( $words, 0, 5 ) );
+		}
+
+		if ( function_exists( 'mb_strlen' ) && function_exists( 'mb_substr' ) && mb_strlen( $value ) > 42 ) {
+			$value = rtrim( mb_substr( $value, 0, 42 ) );
+		} elseif ( strlen( $value ) > 42 ) {
+			$value = rtrim( substr( $value, 0, 42 ) );
+		}
+
+		return trim( $value, " \t\n\r\0\x0B\"'" );
 	}
 
 	/**
@@ -477,15 +617,17 @@ final class Search_Example_Generator {
 	}
 
 	/**
-	 * @param mixed $list Raw list.
+	 * @param mixed $list  Raw list.
+	 * @param int   $limit Maximum phrases.
 	 * @return string[]
 	 */
-	private function sanitize_list( mixed $list ): array {
+	private function sanitize_list( mixed $list, int $limit = self::MAX ): array {
 		if ( ! is_array( $list ) ) {
 			return array();
 		}
 
-		$out = array();
+		$limit = max( 1, $limit );
+		$out   = array();
 
 		foreach ( $list as $row ) {
 			$text = $this->sanitizer->sanitize( is_string( $row ) ? $row : '', 120 );
@@ -496,7 +638,7 @@ final class Search_Example_Generator {
 
 			$out[] = $text;
 
-			if ( count( $out ) >= self::MAX ) {
+			if ( count( $out ) >= $limit ) {
 				break;
 			}
 		}

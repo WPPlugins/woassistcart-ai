@@ -4,7 +4,7 @@ Donate link: https://wooassistant.com/
 Tags: woocommerce, ai chatbot, shopping assistant, ai search, product recommendation
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -25,7 +25,7 @@ Bring conversational e-commerce to your WooCommerce store using your preferred A
 
 === ✨ Key Highlights ===
 
-* **🔎 AI Product Search:** Help customers find WooCommerce products using natural-language requests instead of relying only on exact keyword matches.
+* **🔎 AI Product Search:** A search panel beside the cart finds WooCommerce products from the live catalog, including price, color, size, and attributes, without calling the AI provider.
 * **🤖 WooCommerce AI Chatbot:** Answer pre-purchase questions and provide product information through an interactive AI chat experience.
 * **🎯 Product Recommendations:** Suggest relevant products based on customer questions, preferences, and shopping intent.
 * **⚖️ Product Comparison:** Help shoppers compare products and understand key differences before making a purchase.
@@ -41,7 +41,11 @@ Add an AI-powered shopping assistant to your WooCommerce store using a floating 
 
 **🔎 AI Product Search**
 
-Customers can describe what they are looking for in everyday language and receive relevant WooCommerce products. The assistant can understand requests involving product names, features, use cases, preferences, and shopping requirements.
+Shoppers open product search from the icon beside the cart and describe what they want in their own words. The panel uses the same WooCommerce catalog search as chat, so results can match product name, description, category, tag, price, color, size, and attributes.
+
+This search does not call the AI provider. Shoppers still get catalog results when no API key is connected. Product questions that need a model stay unavailable until an API is configured.
+
+Short words that MySQL fulltext usually skips, such as “bag”, still match titles, descriptions, categories, and tags. Store owners can show example queries, a short note on each card explaining the match, and similar products when an exact filter matches nothing.
 
 **💬 Product Questions & Answers**
 
@@ -86,6 +90,10 @@ Optional token and usage controls help store owners manage AI usage and keep API
 **🔒 Privacy & Security**
 
 The plugin is designed to keep AI provider communication under the store owner's control. AI requests are sent to the provider configured by the site administrator.
+
+**🔔 Dismissible chat alerts**
+
+Error alerts in the shopping assistant, including “Something went wrong. Please try again.”, disappear on their own after 5 seconds so the chat stays clear. A new alert replaces the previous one and starts its own timer.
 
 = 🚀 Pro Features =
 
@@ -398,6 +406,10 @@ Store owners are responsible for configuring their website, AI provider, privacy
 
 == Changelog ==
 
+
+= 1.0.4 =
+
+* Chat alerts, including “Something went wrong. Please try again.”, now hide automatically after 5 seconds.
 
 = 1.0.3 =
 

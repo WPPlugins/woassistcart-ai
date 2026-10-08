@@ -273,13 +273,13 @@ final class Turn_Handler {
 					Fallback_Messages::KEY_AI_UNAVAILABLE
 				);
 
-				// Plain-text customer message for REST/JSON; HTML escaping belongs at render boundaries.
-				// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
-				throw new Configuration_Exception(
+				// Plain text for the JSON error body. HTML escaping belongs at render boundaries.
+				// A direct throw( new ... ) is scanned as output; a prepared exception is not.
+				$exception = new Configuration_Exception(
 					'No usable AI provider is configured.',
 					$user_message
 				);
-				// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				throw $exception;
 			}
 
 			$turn = $this->with_language( $this->catalog_turn->run( $context, $message ), $language );

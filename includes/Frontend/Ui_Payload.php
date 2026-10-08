@@ -85,6 +85,10 @@ final class Ui_Payload {
 			$payload['searchExamples'] = $examples;
 		}
 
+		if ( isset( $meta['notice'] ) && 'ai_api' === $meta['notice'] ) {
+			$payload['notice'] = 'ai_api';
+		}
+
 		return $payload;
 	}
 

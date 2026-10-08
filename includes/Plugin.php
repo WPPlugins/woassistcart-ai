@@ -71,6 +71,7 @@ use WoassistcartAi\Frontend\Ui_Payload;
 use WoassistcartAi\Frontend\Widget_Renderer;
 use WoassistcartAi\REST\Actor_Resolver;
 use WoassistcartAi\REST\Cart_Controller;
+use WoassistcartAi\REST\Catalog_Search_Controller;
 use WoassistcartAi\REST\Config_Controller;
 use WoassistcartAi\REST\Confirm_Controller;
 use WoassistcartAi\REST\Cookie_Auth_Bootstrap;
@@ -108,6 +109,7 @@ use WoassistcartAi\Search\Result_Ranker;
 use WoassistcartAi\Search\Search_Config;
 use WoassistcartAi\Search\Search_Example_Generator;
 use WoassistcartAi\Search\Search_Router;
+use WoassistcartAi\Search\Storefront_Search;
 use WoassistcartAi\Search\Taxonomy_Mapper;
 use WoassistcartAi\Search\WooCommerce_Search_Provider;
 use WoassistcartAi\Session\Guest_Identity;
@@ -1427,7 +1429,8 @@ final class Plugin {
 						$c->get( 'settings' ),
 						$c->get( 'nonces' ),
 						$c->get( 'rest.permissions' ),
-						$c->get( 'frontend.quick_actions' )
+						$c->get( 'frontend.quick_actions' ),
+						$c->get( 'search.examples' )
 					),
 					new Conversation_Controller(
 						$c->get( 'rest.errors' ),
@@ -1458,6 +1461,13 @@ final class Plugin {
 						$c->get( 'comparer' ),
 						$c->get( 'frontend.ui' ),
 						$c->get( 'rest.permissions' )
+					),
+					new Catalog_Search_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'rest.permissions' ),
+						$c->get( 'frontend.ui' ),
+						new Storefront_Search( $c->get( 'search.tool' ), $c->get( 'settings' ) ),
+						$c->get( 'settings' )
 					),
 					new Recommendations_Controller(
 						$c->get( 'rest.errors' ),
