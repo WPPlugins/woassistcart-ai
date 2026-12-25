@@ -65,6 +65,22 @@ final class Message {
 	public readonly string $tool_name;
 
 	/**
+	 * Optional image MIME type for a vision user message.
+	 *
+	 * @since 1.0.13
+	 * @var string
+	 */
+	public readonly string $image_mime;
+
+	/**
+	 * Optional base64 image payload for a vision user message.
+	 *
+	 * @since 1.0.13
+	 * @var string
+	 */
+	public readonly string $image_base64;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.2.0
@@ -74,19 +90,25 @@ final class Message {
 	 * @param Tool_Call[] $tool_calls   Tool calls requested by the assistant.
 	 * @param string      $tool_call_id ID of the tool call being answered.
 	 * @param string      $tool_name    Name of the tool being answered.
+	 * @param string      $image_mime   Optional image MIME type.
+	 * @param string      $image_base64 Optional base64 image bytes.
 	 */
 	public function __construct(
 		string $role,
 		string $content,
 		array $tool_calls = array(),
 		string $tool_call_id = '',
-		string $tool_name = ''
+		string $tool_name = '',
+		string $image_mime = '',
+		string $image_base64 = ''
 	) {
 		$this->role         = $role;
 		$this->content      = $content;
 		$this->tool_calls   = array_values( array_filter( $tool_calls, static fn( $call ): bool => $call instanceof Tool_Call ) );
 		$this->tool_call_id = $tool_call_id;
 		$this->tool_name    = $tool_name;
+		$this->image_mime   = $image_mime;
+		$this->image_base64 = $image_base64;
 	}
 
 	/**
@@ -99,6 +121,31 @@ final class Message {
 	 */
 	public static function user( string $content ): self {
 		return new self( self::ROLE_USER, $content );
+	}
+
+	/**
+	 * Builds a customer message that also carries one image.
+	 *
+	 * @since 1.0.13
+	 *
+	 * @param string $content      Message text.
+	 * @param string $image_mime   Image MIME type.
+	 * @param string $image_base64 Base64 image bytes.
+	 * @return self
+	 */
+	public static function user_image( string $content, string $image_mime, string $image_base64 ): self {
+		return new self( self::ROLE_USER, $content, array(), '', '', $image_mime, $image_base64 );
+	}
+
+	/**
+	 * Whether this message includes an image.
+	 *
+	 * @since 1.0.13
+	 *
+	 * @return bool
+	 */
+	public function has_image(): bool {
+		return '' !== $this->image_mime && '' !== $this->image_base64;
 	}
 
 	/**

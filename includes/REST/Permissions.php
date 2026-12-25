@@ -9,6 +9,8 @@ namespace WoassistcartAi\REST;
 
 use WoassistcartAi\Contracts\Conversation_Repository_Interface;
 use WoassistcartAi\Contracts\Rate_Limiter_Interface;
+use WoassistcartAi\Mcp\Mcp_Server;
+use WoassistcartAi\Security\Credential_Store;
 use WoassistcartAi\Security\Nonce_Manager;
 use WoassistcartAi\Settings;
 use WoassistcartAi\WooCommerce\Cart_Session_Proof;
@@ -83,6 +85,14 @@ final class Permissions {
 	private Cart_Session_Proof $cart_proof;
 
 	/**
+	 * Credential store.
+	 *
+	 * @since 1.0.21
+	 * @var Credential_Store|null
+	 */
+	private ?Credential_Store $credentials;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.2.0
@@ -94,6 +104,7 @@ final class Permissions {
 	 * @param Conversation_Token                $tokens        Conversation token service.
 	 * @param Conversation_Repository_Interface $conversations Conversation repository.
 	 * @param Cart_Session_Proof                $cart_proof    Per-session cart mutation proof.
+	 * @param Credential_Store|null             $credentials   Credential store.
 	 */
 	public function __construct(
 		Settings $settings,
@@ -102,7 +113,8 @@ final class Permissions {
 		Actor_Resolver $actors,
 		Conversation_Token $tokens,
 		Conversation_Repository_Interface $conversations,
-		Cart_Session_Proof $cart_proof
+		Cart_Session_Proof $cart_proof,
+		?Credential_Store $credentials = null
 	) {
 		$this->settings      = $settings;
 		$this->nonces        = $nonces;
@@ -111,6 +123,7 @@ final class Permissions {
 		$this->tokens        = $tokens;
 		$this->conversations = $conversations;
 		$this->cart_proof    = $cart_proof;
+		$this->credentials   = $credentials;
 	}
 
 	/**
@@ -173,6 +186,152 @@ final class Permissions {
 		}
 
 		return $this->filter( $this->assert_ownership( $request ), 'conversations.read', $request );
+	}
+
+	/**
+	 * Guards shopper live-chat start and poll.
+	 *
+	 * @since 1.0.17
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_live_chat( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'live_chat' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'live_chat', $request );
+			}
+		}
+
+		return $this->filter( $this->assert_ownership( $request ), 'live_chat', $request );
+	}
+
+	/**
+	 * Guards the MCP catalog endpoint.
+	 *
+	 * @since 1.0.21
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_mcp( \WP_REST_Request $request ) {
+		$enabled = $this->assert_enabled();
+
+		if ( is_wp_error( $enabled ) ) {
+			return $this->filter( $enabled, 'mcp', $request );
+		}
+
+		if ( ! $this->settings->get_bool( 'mcp_enabled', false ) ) {
+			return $this->filter(
+				new \WP_Error(
+					'woassistcart_ai_mcp_disabled',
+					__( 'The MCP server is turned off.', 'woassistcart-ai' ),
+					array( 'status' => 403 )
+				),
+				'mcp',
+				$request
+			);
+		}
+
+		$token = $this->mcp_token( $request );
+		$saved = $this->credentials_token();
+
+		if ( '' === $saved || '' === $token || ! hash_equals( $saved, $token ) ) {
+			return $this->filter(
+				new \WP_Error(
+					'woassistcart_ai_mcp_unauthorized',
+					__( 'This MCP request is not allowed.', 'woassistcart-ai' ),
+					array( 'status' => 401 )
+				),
+				'mcp',
+				$request
+			);
+		}
+
+		return $this->filter( $this->assert_rate_limit( 'mcp' ), 'mcp', $request );
+	}
+
+	/**
+	 * Reads the MCP bearer token from the request.
+	 *
+	 * @since 1.0.21
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return string
+	 */
+	private function mcp_token( \WP_REST_Request $request ): string {
+		$header = (string) $request->get_header( 'authorization' );
+
+		if ( str_starts_with( strtolower( $header ), 'bearer ' ) ) {
+			return trim( substr( $header, 7 ) );
+		}
+
+		return trim( (string) $request->get_header( 'x_woassistcart_ai_mcp_token' ) );
+	}
+
+	/**
+	 * Saved MCP token, or an empty string.
+	 *
+	 * @since 1.0.21
+	 *
+	 * @return string
+	 */
+	private function credentials_token(): string {
+		return $this->credentials ? $this->credentials->get( Mcp_Server::TOKEN_ID ) : '';
+	}
+
+	/**
+	 * Guards WhatsApp and Telegram webhooks.
+	 *
+	 * @since 1.0.20
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_channel( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_rate_limit( 'channel' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'channel', $request );
+			}
+		}
+
+		return $this->filter( true, 'channel', $request );
+	}
+
+	/**
+	 * Guards human handoff.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_handoff( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'handoff' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'handoff', $request );
+			}
+		}
+
+		return $this->filter( $this->assert_ownership( $request ), 'handoff', $request );
+	}
+
+	/**
+	 * Guards cancel and refund requests.
+	 *
+	 * @since 1.0.25
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_order_request( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'order_request' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'order_request', $request );
+			}
+		}
+
+		return $this->filter( $this->assert_ownership( $request ), 'order_request', $request );
 	}
 
 	/**
@@ -266,6 +425,96 @@ final class Permissions {
 	}
 
 	/**
+	 * Guards recently viewed reads and writes.
+	 *
+	 * @since 1.0.28
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_recently_viewed( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'recent' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'recently_viewed', $request );
+			}
+		}
+
+		return $this->filter( true, 'recently_viewed', $request );
+	}
+
+	/**
+	 * Guards wishlist reads and writes.
+	 *
+	 * @since 1.0.23
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_wishlist( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'wishlist' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'wishlist', $request );
+			}
+		}
+
+		return $this->filter( true, 'wishlist', $request );
+	}
+
+	/**
+	 * Guards shopper answer ratings.
+	 *
+	 * @since 1.0.12
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_feedback( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'feedback' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'feedback', $request );
+			}
+		}
+
+		return $this->filter( $this->assert_ownership( $request ), 'feedback', $request );
+	}
+
+	/**
+	 * Guards lead capture submissions.
+	 *
+	 * @since 1.0.10
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_lead( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'lead' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'leads', $request );
+			}
+		}
+
+		return $this->filter( true, 'leads', $request );
+	}
+
+	/**
+	 * Guards photo catalog search.
+	 *
+	 * @since 1.0.13
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_image_search( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'image_search' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'image.search', $request );
+			}
+		}
+
+		return $this->filter( true, 'image.search', $request );
+	}
+
+	/**
 	 * Guards a live cart read.
 	 *
 	 * @since 0.9.0
@@ -322,6 +571,42 @@ final class Permissions {
 		}
 
 		return $this->filter( true, 'cart.session_mutate', $request );
+	}
+
+	/**
+	 * Guards the in-chat checkout snapshot.
+	 *
+	 * @since 1.0.22
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_checkout_read( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'checkout' ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'checkout.read', $request );
+			}
+		}
+
+		return $this->filter( true, 'checkout.read', $request );
+	}
+
+	/**
+	 * Guards placing an order from the in-chat checkout form.
+	 *
+	 * @since 1.0.22
+	 *
+	 * @param \WP_REST_Request $request Incoming request.
+	 * @return true|\WP_Error
+	 */
+	public function check_checkout_place( \WP_REST_Request $request ) {
+		foreach ( array( $this->assert_enabled(), $this->assert_nonce( $request ), $this->assert_rate_limit( 'checkout' ), $this->assert_cart_session_proof( $request ) ) as $check ) {
+			if ( is_wp_error( $check ) ) {
+				return $this->filter( $check, 'checkout.place', $request );
+			}
+		}
+
+		return $this->filter( true, 'checkout.place', $request );
 	}
 
 	/**

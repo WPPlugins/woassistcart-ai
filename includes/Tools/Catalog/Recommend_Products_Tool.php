@@ -178,10 +178,16 @@ final class Recommend_Products_Tool extends Abstract_Tool {
 			$seed  = isset( $shown[0] ) ? (int) $shown[0] : 0;
 		}
 
+		if ( 0 === $seed && '' !== $intent ) {
+			$seed = $context->get_viewing_product_id();
+		}
+
 		if ( $this->service && $this->builder && '' !== $intent ) {
-			$kind    = '' !== $intent ? $intent : 'smart';
-			$payload = $this->service->recommend(
-				$this->builder->for_chat( $seed, $kind, (string) ( $args['query'] ?? '' ) )
+			$kind     = '' !== $intent ? $intent : 'smart';
+			$query    = (string) ( $args['query'] ?? '' );
+			$leftover = Recommendation_Intent::leftover_query( $query );
+			$payload  = $this->service->recommend(
+				$this->builder->for_chat( $seed, $kind, '' !== $leftover ? $leftover : $query )
 			);
 			$cards   = $payload['products'];
 

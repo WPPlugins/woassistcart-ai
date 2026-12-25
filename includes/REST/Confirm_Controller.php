@@ -7,6 +7,7 @@
 
 namespace WoassistcartAi\REST;
 
+use WoassistcartAi\Analytics\Analytics_Service;
 use WoassistcartAi\Agent\Agent_Context;
 use WoassistcartAi\Contracts\Tool_Registry_Interface;
 use WoassistcartAi\Exceptions\Unknown_Tool_Exception;
@@ -67,6 +68,14 @@ final class Confirm_Controller extends Abstract_Controller {
 	private Permissions $permissions;
 
 	/**
+	 * Analytics recorder.
+	 *
+	 * @since 1.0.10
+	 * @var Analytics_Service|null
+	 */
+	private ?Analytics_Service $analytics;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.5.0
@@ -77,6 +86,7 @@ final class Confirm_Controller extends Abstract_Controller {
 	 * @param Session_Manager           $sessions    Sessions.
 	 * @param Ui_Payload                $ui          UI payload.
 	 * @param Permissions               $permissions Permissions.
+	 * @param Analytics_Service|null    $analytics   Analytics recorder.
 	 */
 	public function __construct(
 		Error_Mapper $errors,
@@ -84,7 +94,8 @@ final class Confirm_Controller extends Abstract_Controller {
 		Tool_Registry_Interface $tools,
 		Session_Manager $sessions,
 		Ui_Payload $ui,
-		Permissions $permissions
+		Permissions $permissions,
+		?Analytics_Service $analytics = null
 	) {
 		parent::__construct( $errors );
 
@@ -93,6 +104,7 @@ final class Confirm_Controller extends Abstract_Controller {
 		$this->sessions    = $sessions;
 		$this->ui          = $ui;
 		$this->permissions = $permissions;
+		$this->analytics   = $analytics;
 		$this->rest_base   = 'confirm';
 	}
 
@@ -207,6 +219,11 @@ final class Confirm_Controller extends Abstract_Controller {
 				$result = $tool->execute( $redeemed['args'], $context );
 				$this->broker->remember( $redeemed['uuid'], $redeemed['tool'], $result );
 
+				if ( $this->analytics && $result->ok ) {
+					$product_id = isset( $redeemed['args']['product_id'] ) ? (int) $redeemed['args']['product_id'] : 0;
+					$this->analytics->record_cart( $conversation->id, $actor->user_id, (string) $redeemed['tool'], $product_id );
+				}
+
 				$ui = null;
 
 				if ( $result->ok && isset( $result->data['_schema'] ) && 'cart.v1' === $result->data['_schema'] ) {
@@ -216,10 +233,13 @@ final class Confirm_Controller extends Abstract_Controller {
 				$response = $this->no_cache(
 					$this->respond(
 						array(
-							'status' => $result->status,
-							'result' => $result->to_array(),
-							'ui'     => $ui,
-						)
+							'status'  => $result->status,
+							'tool'    => (string) $redeemed['tool'],
+							'result'  => $result->to_array(),
+							'ui'      => $ui,
+							'message' => (string) $result->message,
+						),
+						$result->ok ? 200 : 409
 					)
 				);
 

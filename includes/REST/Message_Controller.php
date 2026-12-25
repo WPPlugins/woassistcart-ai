@@ -10,12 +10,16 @@ namespace WoassistcartAi\REST;
 use WoassistcartAi\Agent\Agent_Turn;
 use WoassistcartAi\Agent\Turn_Handler;
 use WoassistcartAi\Data\Repository\Audit_Repository;
+use WoassistcartAi\Data\Repository\Message_Repository;
 use WoassistcartAi\Frontend\Quick_Actions;
 use WoassistcartAi\Frontend\Ui_Payload;
 use WoassistcartAi\Language\Fallback_Messages;
 use WoassistcartAi\Language\Language_Catalog;
 use WoassistcartAi\Language\Language_Resolver;
 use WoassistcartAi\Provider\Provider_Factory;
+use WoassistcartAi\LiveChat\Live_Chat;
+use WoassistcartAi\Privacy\Chat_Consent;
+use WoassistcartAi\Search\Followup_Intent;
 use WoassistcartAi\Search\Search_Example_Generator;
 use WoassistcartAi\Security\Audit_Logger;
 use WoassistcartAi\Session\Actor;
@@ -105,12 +109,36 @@ final class Message_Controller extends Abstract_Controller {
 	private ?Search_Example_Generator $search_examples;
 
 	/**
+	 * Messages.
+	 *
+	 * @since 1.0.12
+	 * @var Message_Repository|null
+	 */
+	private ?Message_Repository $messages;
+
+	/**
+	 * Live chat.
+	 *
+	 * @since 1.0.17
+	 * @var Live_Chat|null
+	 */
+	private ?Live_Chat $live_chat;
+
+	/**
 	 * Existing Multilingual AI resolver.
 	 *
 	 * @since 0.16.1
 	 * @var Language_Resolver|null
 	 */
 	private ?Language_Resolver $languages;
+
+	/**
+	 * First-chat privacy consent.
+	 *
+	 * @since 1.0.41
+	 * @var Chat_Consent|null
+	 */
+	private ?Chat_Consent $consent;
 
 	/**
 	 * Constructor.
@@ -140,7 +168,10 @@ final class Message_Controller extends Abstract_Controller {
 		Audit_Logger $audit,
 		?Fallback_Messages $fallbacks = null,
 		?Language_Resolver $languages = null,
-		?Search_Example_Generator $search_examples = null
+		?Search_Example_Generator $search_examples = null,
+		?Message_Repository $messages = null,
+		?Live_Chat $live_chat = null,
+		?Chat_Consent $consent = null
 	) {
 		parent::__construct( $errors );
 
@@ -154,6 +185,9 @@ final class Message_Controller extends Abstract_Controller {
 		$this->fallbacks       = $fallbacks ?? new Fallback_Messages();
 		$this->languages       = $languages;
 		$this->search_examples = $search_examples;
+		$this->messages        = $messages;
+		$this->live_chat       = $live_chat;
+		$this->consent         = $consent;
 		$this->rest_base       = 'conversations';
 	}
 
@@ -185,6 +219,19 @@ final class Message_Controller extends Abstract_Controller {
 							'maxLength'         => 20,
 							'sanitize_callback' => 'sanitize_text_field',
 						),
+						'product_id' => array(
+							'description'       => __( 'Product the shopper is viewing.', 'woassistcart-ai' ),
+							'type'              => 'integer',
+							'required'          => false,
+							'minimum'           => 1,
+							'sanitize_callback' => 'absint',
+						),
+						'privacy_consent' => array(
+							'description' => __( 'Shopper accepted the first-chat privacy notice.', 'woassistcart-ai' ),
+							'type'        => 'boolean',
+							'required'    => false,
+							'default'     => false,
+						),
 					),
 				),
 			)
@@ -206,11 +253,31 @@ final class Message_Controller extends Abstract_Controller {
 				$conversation = $this->sessions->get_owned( (string) $request->get_param( 'uuid' ), $actor );
 				$action_id    = trim( (string) $request->get_param( 'action_id' ) );
 
+				if ( $this->consent instanceof Chat_Consent && $this->consent->enabled() ) {
+					if ( ! $this->consent->accepted_request( $request ) && ! $this->consent->stamped( $conversation ) ) {
+						return $this->consent->missing_error();
+					}
+
+					$this->consent->stamp( $conversation );
+				}
+
 				if ( '' !== $action_id ) {
 					return $this->create_from_action( $conversation, $actor, $action_id );
 				}
 
 				$message = (string) $request->get_param( 'message' );
+
+				if ( $this->live_chat && $this->live_chat->enabled() ) {
+					$fresh = $this->sessions->get_owned( $conversation->uuid, $actor );
+
+					if ( $this->live_chat->is_open( $fresh ) ) {
+						return $this->turn_response( $fresh, $actor, $this->live_chat->shopper_message( $fresh, $message ) );
+					}
+
+					if ( Followup_Intent::from_message( $message )->is_handoff() ) {
+						return $this->turn_response( $fresh, $actor, $this->live_chat->start( $fresh, $actor, $message ) );
+					}
+				}
 
 				if ( '' === trim( $message ) ) {
 					// Plain-text REST message; HTML escaping belongs at render boundaries.
@@ -222,7 +289,12 @@ final class Message_Controller extends Abstract_Controller {
 					// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 				}
 
-				$turn = $this->turns->handle( $conversation, $actor, $message );
+				$turn = $this->turns->handle(
+					$conversation,
+					$actor,
+					$message,
+					array( 'product_id' => $this->viewing_product_id( $request ) )
+				);
 
 				return $this->turn_response( $conversation, $actor, $turn );
 			}
@@ -309,6 +381,10 @@ final class Message_Controller extends Abstract_Controller {
 	private function turn_response( Conversation $conversation, Actor $actor, Agent_Turn $turn ): \WP_REST_Response {
 		$data         = $turn->to_array();
 		$data['ui']   = $this->ui->from_turn( $turn );
+
+		if ( $this->messages ) {
+			$data['message_id'] = $this->messages->last_id( $conversation->id, Message_Repository::ROLE_ASSISTANT );
+		}
 		$response     = $this->no_cache(
 			$this->respond(
 				array(
@@ -369,6 +445,30 @@ final class Message_Controller extends Abstract_Controller {
 	 * @param string       $outcome         Audit outcome.
 	 * @return void
 	 */
+	/**
+	 * Published product ID from the request, or 0.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return int
+	 */
+	private function viewing_product_id( \WP_REST_Request $request ): int {
+		$product_id = absint( $request->get_param( 'product_id' ) );
+
+		if ( $product_id < 1 || ! function_exists( 'wc_get_product' ) ) {
+			return 0;
+		}
+
+		$product = wc_get_product( $product_id );
+
+		if ( ! $product instanceof \WC_Product || 'publish' !== $product->get_status() ) {
+			return 0;
+		}
+
+		return $product_id;
+	}
+
 	private function audit_action( Actor $actor, Conversation $conversation, string $action_id, string $action_type, bool $ok, string $outcome ): void {
 		$this->audit->record(
 			'quick_action.ai',

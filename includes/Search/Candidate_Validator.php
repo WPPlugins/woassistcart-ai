@@ -98,8 +98,9 @@ final class Candidate_Validator {
 
 		if ( '' !== $criteria->sku ) {
 			$sku_lookup = '' === $criteria->query || 0 === strcasecmp( $criteria->query, $criteria->sku );
+			$gtin_query = '' !== Catalog_Lexicon::gtin_from_query( $criteria->sku );
 
-			if ( $sku_lookup && 0 !== strcasecmp( $criteria->sku, $product->sku ) ) {
+			if ( $sku_lookup && ! $gtin_query && 0 !== strcasecmp( $criteria->sku, $product->sku ) ) {
 				return false;
 			}
 		}
@@ -109,6 +110,10 @@ final class Candidate_Validator {
 		}
 
 		if ( $criteria->on_sale && ! $product->on_sale ) {
+			return false;
+		}
+
+		if ( $criteria->featured && ! $product->featured ) {
 			return false;
 		}
 

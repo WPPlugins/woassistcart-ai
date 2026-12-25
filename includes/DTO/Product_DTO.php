@@ -40,6 +40,7 @@ final class Product_DTO {
 	 * @param string                 $sku                SKU.
 	 * @param bool                   $on_sale            Whether on sale.
 	 * @param bool                   $purchasable       Whether purchasable.
+	 * @param bool                   $featured          Whether featured.
 	 */
 	public function __construct(
 		public readonly int $id,
@@ -60,7 +61,8 @@ final class Product_DTO {
 		public readonly string $image_url,
 		public readonly string $sku,
 		public readonly bool $on_sale,
-		public readonly bool $purchasable
+		public readonly bool $purchasable,
+		public readonly bool $featured = false
 	) {}
 
 	/**
@@ -92,6 +94,7 @@ final class Product_DTO {
 			'sku'                => $this->sku,
 			'on_sale'            => $this->on_sale,
 			'purchasable'        => $this->purchasable,
+			'featured'           => $this->featured,
 		);
 	}
 
@@ -135,6 +138,7 @@ final class Product_DTO {
 			'price'        => $this->price ? $this->price->formatted : null,
 			'stock_status' => $this->stock_status,
 			'in_stock'     => 'instock' === $this->stock_status,
+			'backorder'    => 'onbackorder' === $this->stock_status,
 			'on_sale'      => $this->on_sale,
 		);
 
@@ -148,6 +152,11 @@ final class Product_DTO {
 
 		if ( $this->on_sale && $this->regular_price ) {
 			$card['regular_price'] = $this->regular_price->formatted;
+		}
+
+		if ( $this->review_count > 0 && null !== $this->average_rating ) {
+			$card['average_rating'] = round( (float) $this->average_rating, 1 );
+			$card['review_count']   = $this->review_count;
 		}
 
 		return $card;

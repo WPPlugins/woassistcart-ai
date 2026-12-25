@@ -40,7 +40,7 @@
 	}
 
 	function statusEl() {
-		return root.querySelector('[data-woassistcart-ai-key-status]');
+		return root.querySelector('[data-woassistcart-ai-key-status]') || root.querySelector('[data-woassistcart-ai-recovery-status]');
 	}
 
 	function showStatus(message, ok) {
@@ -83,6 +83,17 @@
 		}
 	}
 
+	function updateProviderHints(id) {
+		var base = root.querySelector('[name$="[base_url]"]');
+		var custom = root.querySelector('[name$="[custom_model]"]');
+		if (base) {
+			base.required = id === 'openai_compatible';
+		}
+		if (custom && custom.closest('.woassistcart-ai-field')) {
+			custom.closest('.woassistcart-ai-field').hidden = !(id === 'openrouter' || id === 'openai_compatible' || id === 'claude');
+		}
+	}
+
 	function updateKeyField(id) {
 		var meta = providerMeta(id);
 		var field = document.getElementById('woassistcart-ai-woassistcart-ai-provider-settings-api-key');
@@ -120,8 +131,15 @@
 		});
 		rebuildModels(id);
 		updateKeyField(id);
+		updateProviderHints(id);
+		var custom = root.querySelector('[name$="[custom_model]"]');
+		if (custom) {
+			custom.value = '';
+		}
 		showStatus('', true);
 	});
+
+	updateProviderHints(selectedProvider());
 
 	on(root, 'click', '.woassistcart-ai-accordion-toggle', function () {
 		var accordion = this.closest('.woassistcart-ai-accordion');
@@ -696,4 +714,309 @@
 				});
 		});
 	})();
+
+	(function () {
+		var thread = root.querySelector('[data-woassistcart-ai-live-thread]');
+		var messages = root.querySelector('[data-woassistcart-ai-live-messages]');
+		if (!thread || !messages || !config.restRoot) {
+			return;
+		}
+		var uuid = thread.getAttribute('data-uuid') || '';
+		var after = parseInt(thread.getAttribute('data-after') || '0', 10) || 0;
+		if (!uuid) {
+			return;
+		}
+		window.setInterval(function () {
+			fetch(config.restRoot.replace(/\/$/, '') + '/admin/live-chat/' + uuid + '?after=' + after, {
+				credentials: 'same-origin',
+				headers: {
+					Accept: 'application/json',
+					'X-WP-Nonce': config.restNonce || '',
+				},
+			})
+				.then(function (response) {
+					return response.json();
+				})
+				.then(function (payload) {
+					(payload.messages || []).forEach(function (row) {
+						var seq = parseInt(row.seq, 10) || 0;
+						if (!seq || seq <= after) {
+							return;
+						}
+						after = seq;
+						var article = document.createElement('article');
+						article.className = 'woassistcart-ai-inbox-msg ' + (row.role === 'user' ? 'is-user' : row.role === 'agent' ? 'is-agent' : 'is-assistant');
+						var label = document.createElement('strong');
+						label.textContent = row.role === 'user' ? 'Shopper' : row.role === 'agent' ? 'Store team' : 'Assistant';
+						var body = document.createElement('p');
+						body.textContent = row.content || '';
+						article.appendChild(label);
+						article.appendChild(body);
+						messages.appendChild(article);
+					});
+					if (payload.live_chat === 'closed') {
+						thread.hidden = true;
+					}
+				})
+				.catch(function () {
+					/* keep the transcript as rendered */
+				});
+		}, 4000);
+	})();
+
+	on(root, 'click', '[data-woassistcart-ai-copy-demo]', function () {
+		var text = this.getAttribute('data-question') || '';
+		var status = root.querySelector('[data-woassistcart-ai-demo-copy-status]');
+		if (!text) {
+			return;
+		}
+		var done = function (ok) {
+			if (status) {
+				status.textContent = ok
+					? (config.strings && config.strings.copied) || 'Copied.'
+					: (config.strings && config.strings.copyFailed) || 'Could not copy.';
+			}
+		};
+		var fallback = function () {
+			var area = document.createElement('textarea');
+			area.value = text;
+			area.setAttribute('readonly', 'readonly');
+			area.style.position = 'fixed';
+			area.style.left = '-9999px';
+			document.body.appendChild(area);
+			area.select();
+			try {
+				done(document.execCommand('copy'));
+			} catch (err) {
+				done(false);
+			}
+			document.body.removeChild(area);
+		};
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(text).then(function () {
+				done(true);
+			}).catch(function () {
+				fallback();
+			});
+			return;
+		}
+		fallback();
+	});
+
+	on(root, 'click', '[data-woassistcart-ai-copy-report]', function () {
+		var report = root.querySelector('[data-woassistcart-ai-support-report]');
+		var status = root.querySelector('[data-woassistcart-ai-copy-status]');
+		var text = report ? report.value : '';
+		if (!text) {
+			return;
+		}
+		var done = function (ok) {
+			if (status) {
+				status.textContent = ok
+					? (config.strings && config.strings.copied) || 'Copied.'
+					: (config.strings && config.strings.copyFailed) || 'Could not copy.';
+			}
+		};
+		var fallback = function () {
+			report.focus();
+			report.select();
+			try {
+				done(document.execCommand('copy'));
+			} catch (err) {
+				done(false);
+			}
+		};
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			var settled = false;
+			var finish = function (ok) {
+				if (settled) {
+					return;
+				}
+				settled = true;
+				if (ok) {
+					done(true);
+					return;
+				}
+				fallback();
+			};
+			navigator.clipboard.writeText(text).then(function () {
+				finish(true);
+			}).catch(function () {
+				finish(false);
+			});
+			window.setTimeout(function () {
+				finish(false);
+			}, 400);
+			return;
+		}
+		fallback();
+	});
+
+	function testChatResult() {
+		return root.querySelector('[data-woassistcart-ai-test-chat-result]');
+	}
+
+	function renderTestChat(payload, ok) {
+		var box = testChatResult();
+		if (!box) {
+			return;
+		}
+		box.hidden = false;
+		box.replaceChildren();
+		box.classList.toggle('is-error', !ok);
+		var text = document.createElement('p');
+		text.className = 'woassistcart-ai-test-chat-text';
+		text.textContent = (payload && payload.text) || (payload && payload.message) || (config.strings && config.strings.testChatFail) || '';
+		box.appendChild(text);
+		var products = payload && Array.isArray(payload.products) ? payload.products : [];
+		if (products.length) {
+			var list = document.createElement('ul');
+			list.className = 'woassistcart-ai-test-chat-products';
+			products.forEach(function (product) {
+				if (!product || !product.name) {
+					return;
+				}
+				var item = document.createElement('li');
+				var line = product.name;
+				if (product.price) {
+					line += ' · ' + product.price;
+				}
+				if (product.stock) {
+					line += ' · ' + product.stock;
+				}
+				item.textContent = line;
+				list.appendChild(item);
+			});
+			box.appendChild(list);
+		}
+	}
+
+	function postTestChat(action, extra) {
+		var body = new FormData();
+		body.append('action', action);
+		body.append('nonce', config.nonce || '');
+		Object.keys(extra || {}).forEach(function (key) {
+			body.append(key, extra[key]);
+		});
+		return fetch(config.ajaxUrl, {
+			method: 'POST',
+			credentials: 'same-origin',
+			body: body,
+		}).then(function (response) {
+			return response.json().catch(function () {
+				return {};
+			});
+		});
+	}
+
+	on(root, 'submit', '[data-woassistcart-ai-test-chat]', function (event) {
+		event.preventDefault();
+		var form = this;
+		var field = form.querySelector('#woassistcart-ai-test-chat-message');
+		var button = form.querySelector('[type="submit"]');
+		var message = field ? String(field.value || '').trim() : '';
+		if (!message) {
+			renderTestChat({ message: (config.strings && config.strings.testChatEmpty) || '' }, false);
+			return;
+		}
+		if (button) {
+			button.disabled = true;
+		}
+		renderTestChat({ text: (config.strings && config.strings.testChatAsk) || '' }, true);
+		postTestChat('woassistcart_ai_test_chat', { message: message })
+			.then(function (payload) {
+				if (payload && payload.success && payload.data) {
+					renderTestChat(payload.data, true);
+					return;
+				}
+				renderTestChat((payload && payload.data) || {}, false);
+			})
+			.catch(function () {
+				renderTestChat({ message: (config.strings && config.strings.testChatFail) || '' }, false);
+			})
+			.then(function () {
+				if (button) {
+					button.disabled = false;
+				}
+			});
+	});
+
+	on(root, 'click', '[data-woassistcart-ai-test-chat-reset]', function () {
+		var button = this;
+		button.disabled = true;
+		postTestChat('woassistcart_ai_test_chat_reset', {})
+			.then(function (payload) {
+				var box = testChatResult();
+				if (box) {
+					box.hidden = false;
+					box.replaceChildren();
+					box.classList.remove('is-error');
+					var text = document.createElement('p');
+					text.textContent =
+						(payload && payload.data && payload.data.message) ||
+						(config.strings && config.strings.testChatClear) ||
+						'';
+					box.appendChild(text);
+				}
+			})
+			.catch(function () {
+				renderTestChat({ message: (config.strings && config.strings.testChatFail) || '' }, false);
+			})
+			.then(function () {
+				button.disabled = false;
+			});
+	});
+
+	function renderHealth(checks) {
+		var list = root.querySelector('[data-woassistcart-ai-health-list]');
+		if (!list) {
+			return;
+		}
+		list.replaceChildren();
+		(checks || []).forEach(function (check) {
+			if (!check) {
+				return;
+			}
+			var item = document.createElement('li');
+			item.className = 'woassistcart-ai-health-item is-' + String(check.status || 'recommended');
+			item.setAttribute('data-health-id', String(check.id || ''));
+			var label = document.createElement('strong');
+			label.textContent = check.label || '';
+			var text = document.createElement('span');
+			text.textContent = check.text || '';
+			item.appendChild(label);
+			item.appendChild(text);
+			list.appendChild(item);
+		});
+	}
+
+	on(root, 'click', '[data-woassistcart-ai-health-run]', function () {
+		var button = this;
+		var status = root.querySelector('[data-woassistcart-ai-health-status]');
+		button.disabled = true;
+		if (status) {
+			status.textContent = (config.strings && config.strings.healthRunning) || '';
+		}
+		postTestChat('woassistcart_ai_site_health', {})
+			.then(function (payload) {
+				if (payload && payload.success && payload.data && payload.data.checks) {
+					renderHealth(payload.data.checks);
+					if (status) {
+						status.textContent = (config.strings && config.strings.healthDone) || '';
+					}
+					return;
+				}
+				if (status) {
+					status.textContent = (config.strings && config.strings.healthFail) || '';
+				}
+			})
+			.catch(function () {
+				if (status) {
+					status.textContent = (config.strings && config.strings.healthFail) || '';
+				}
+			})
+			.then(function () {
+				button.disabled = false;
+			});
+	});
 })();

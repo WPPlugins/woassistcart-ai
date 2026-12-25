@@ -103,6 +103,10 @@ final class System_Status {
 	 */
 	public function register(): void {
 		add_action( 'woocommerce_system_status_report', array( $this, 'render_wc_section' ) );
+		add_filter( 'site_status_tests', array( $this, 'site_health_tests' ) );
+		add_filter( 'debug_information', array( $this, 'debug_information' ) );
+		add_action( 'wp_ajax_woassistcart_ai_site_health', array( $this, 'ajax_health' ) );
+		add_action( 'wp_ajax_health-check-woassistcart-ai-api-key', array( $this, 'ajax_site_health_api' ) );
 	}
 
 	/**
@@ -198,6 +202,7 @@ final class System_Status {
 				)
 				: $no,
 			__( 'Providers registered', 'woassistcart-ai' ) => (string) count( $this->providers->registry()->ids() ),
+			__( 'WooCommerce active', 'woassistcart-ai' )   => $this->requirements->is_woocommerce_active() ? $yes : $no,
 			__( 'WooCommerce version', 'woassistcart-ai' ) => $this->requirements->get_woocommerce_version(),
 			__( 'Order storage', 'woassistcart-ai' )       => Hpos_Compat::get_storage_label(),
 			__( 'HPOS declaration API', 'woassistcart-ai' ) => Hpos_Compat::can_declare() ? $yes : $no,
@@ -215,6 +220,339 @@ final class System_Status {
 				__( '%d days', 'woassistcart-ai' ),
 				$this->settings->retention_days( 'conversations' )
 			),
+		);
+	}
+
+	/**
+	 * Pass/fail checks for WooCommerce, tables, and the AI API key.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @param bool $probe_api Whether to call the configured provider.
+	 * @return array<int,array{id:string,ok:bool,status:string,label:string,text:string}>
+	 */
+	public function health_checks( bool $probe_api = false ): array {
+		$woo_ok = $this->requirements->is_woocommerce_active();
+		$checks = array(
+			array(
+				'id'     => 'woocommerce',
+				'ok'     => $woo_ok,
+				'status' => $woo_ok ? 'good' : 'critical',
+				'label'  => __( 'WooCommerce', 'woassistcart-ai' ),
+				'text'   => $woo_ok
+					? sprintf(
+						/* translators: %s: WooCommerce version. */
+						__( 'WooCommerce %s is active.', 'woassistcart-ai' ),
+						$this->requirements->get_woocommerce_version()
+					)
+					: __( 'WooCommerce is not active. The assistant stays off until it is.', 'woassistcart-ai' ),
+			),
+		);
+
+		$missing = array();
+
+		foreach ( $this->tables->all() as $table ) {
+			if ( ! $this->tables->exists( $table ) ) {
+				$missing[] = $table;
+			}
+		}
+
+		$tables_ok = array() === $missing;
+		$checks[]  = array(
+			'id'     => 'tables',
+			'ok'     => $tables_ok,
+			'status' => $tables_ok ? 'good' : 'critical',
+			'label'  => __( 'Plugin tables', 'woassistcart-ai' ),
+			'text'   => $tables_ok
+				? __( 'All plugin tables are installed.', 'woassistcart-ai' )
+				: sprintf(
+					/* translators: %s: comma-separated list of table names. */
+					__( 'Missing tables: %s', 'woassistcart-ai' ),
+					implode( ', ', $missing )
+				),
+		);
+
+		$checks[] = $this->api_check( $probe_api );
+
+		return $checks;
+	}
+
+	/**
+	 * Renders the Site Health panel.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @return void
+	 */
+	public function render_health_panel(): void {
+		echo '<ul class="woassistcart-ai-health-list" data-woassistcart-ai-health-list>';
+
+		foreach ( $this->health_checks( false ) as $check ) {
+			$this->render_health_row( $check );
+		}
+
+		echo '</ul>';
+		echo '<p><button type="button" class="button button-primary" data-woassistcart-ai-health-run>' . esc_html__( 'Run health check', 'woassistcart-ai' ) . '</button></p>';
+		echo '<p class="woassistcart-ai-health-status" data-woassistcart-ai-health-status aria-live="polite"></p>';
+	}
+
+	/**
+	 * AJAX health check, including a live API probe when a key is stored.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @return void
+	 */
+	public function ajax_health(): void {
+		if ( ! current_user_can( Menu::CAPABILITY ) ) {
+			wp_send_json_error(
+				array(
+					'message' => __( 'You are not allowed to run the health check.', 'woassistcart-ai' ),
+				),
+				403
+			);
+		}
+
+		check_ajax_referer( Ajax::NONCE, 'nonce' );
+
+		wp_send_json_success(
+			array(
+				'checks' => $this->health_checks( true ),
+			)
+		);
+	}
+
+	/**
+	 * WordPress Site Health async API probe.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @return void
+	 */
+	public function ajax_site_health_api(): void {
+		if ( ! current_user_can( Menu::CAPABILITY ) ) {
+			wp_send_json_success(
+				$this->site_health_result(
+					'woassistcart-ai-api-key',
+					'critical',
+					__( 'You are not allowed to run this check.', 'woassistcart-ai' ),
+					__( 'WoAssistCart AI API key', 'woassistcart-ai' )
+				)
+			);
+		}
+
+		check_ajax_referer( 'health-check-site-status' );
+
+		$check = $this->api_check( true );
+
+		wp_send_json_success(
+			$this->site_health_result(
+				'woassistcart-ai-api-key',
+				(string) $check['status'],
+				(string) $check['text'],
+				__( 'WoAssistCart AI API key', 'woassistcart-ai' )
+			)
+		);
+	}
+
+	/**
+	 * Registers WordPress Site Health tests.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @param array<string,mixed> $tests Existing tests.
+	 * @return array<string,mixed>
+	 */
+	public function site_health_tests( array $tests ): array {
+		$tests['direct']['woassistcart_ai_woocommerce'] = array(
+			'label' => __( 'WoAssistCart AI WooCommerce', 'woassistcart-ai' ),
+			'test'  => array( $this, 'test_woocommerce' ),
+		);
+		$tests['direct']['woassistcart_ai_tables']      = array(
+			'label' => __( 'WoAssistCart AI tables', 'woassistcart-ai' ),
+			'test'  => array( $this, 'test_tables' ),
+		);
+		$tests['async']['woassistcart-ai-api-key']      = array(
+			'label' => __( 'WoAssistCart AI API key', 'woassistcart-ai' ),
+			'test'  => 'woassistcart-ai-api-key',
+		);
+
+		return $tests;
+	}
+
+	/**
+	 * Adds plugin rows to Site Health info.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @param array<string,mixed> $info Debug info.
+	 * @return array<string,mixed>
+	 */
+	public function debug_information( array $info ): array {
+		$fields = array();
+
+		foreach ( $this->collect() as $label => $value ) {
+			$fields[ sanitize_title( $label ) ] = array(
+				'label' => $label,
+				'value' => $value,
+			);
+		}
+
+		$info['woassistcart-ai'] = array(
+			'label'  => __( 'WoAssistCart AI', 'woassistcart-ai' ),
+			'fields' => $fields,
+		);
+
+		return $info;
+	}
+
+	/**
+	 * Site Health test: WooCommerce is active.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function test_woocommerce(): array {
+		$check = $this->health_checks( false )[0];
+
+		return $this->site_health_result(
+			'woassistcart_ai_woocommerce',
+			(string) $check['status'],
+			(string) $check['text'],
+			__( 'WoAssistCart AI WooCommerce', 'woassistcart-ai' )
+		);
+	}
+
+	/**
+	 * Site Health test: plugin tables exist.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @return array<string,mixed>
+	 */
+	public function test_tables(): array {
+		$check = $this->health_checks( false )[1];
+
+		return $this->site_health_result(
+			'woassistcart_ai_tables',
+			(string) $check['status'],
+			(string) $check['text'],
+			__( 'WoAssistCart AI tables', 'woassistcart-ai' )
+		);
+	}
+
+	/**
+	 * API key check. Catalog search still works without a key.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @param bool $probe_api Whether to call the provider.
+	 * @return array{id:string,ok:bool,status:string,label:string,text:string}
+	 */
+	private function api_check( bool $probe_api ): array {
+		$label = __( 'AI API key', 'woassistcart-ai' );
+
+		if ( ! $this->providers->is_configured() ) {
+			return array(
+				'id'     => 'api',
+				'ok'     => true,
+				'status' => 'recommended',
+				'label'  => $label,
+				'text'   => __( 'No AI API is configured. Catalog search still works.', 'woassistcart-ai' ),
+			);
+		}
+
+		if ( ! $probe_api ) {
+			return array(
+				'id'     => 'api',
+				'ok'     => true,
+				'status' => 'recommended',
+				'label'  => $label,
+				'text'   => __( 'An API key is stored. Run the health check to confirm it works.', 'woassistcart-ai' ),
+			);
+		}
+
+		try {
+			$result = $this->providers->create()->health_check();
+		} catch ( \Throwable $exception ) {
+			return array(
+				'id'     => 'api',
+				'ok'     => false,
+				'status' => 'critical',
+				'label'  => $label,
+				'text'   => __( 'The API key could not be verified.', 'woassistcart-ai' ),
+			);
+		}
+
+		if ( $result->ok ) {
+			return array(
+				'id'     => 'api',
+				'ok'     => true,
+				'status' => 'good',
+				'label'  => $label,
+				'text'   => sprintf(
+					/* translators: 1: provider ID, 2: latency in milliseconds. */
+					__( 'The %1$s API key works (%2$d ms).', 'woassistcart-ai' ),
+					$this->providers->primary_id(),
+					$result->latency_ms
+				),
+			);
+		}
+
+		return array(
+			'id'     => 'api',
+			'ok'     => false,
+			'status' => 'critical',
+			'label'  => $label,
+			'text'   => '' !== $result->message ? $result->message : __( 'The API key could not be verified.', 'woassistcart-ai' ),
+		);
+	}
+
+	/**
+	 * One health row.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @param array{id:string,ok:bool,status:string,label:string,text:string} $check Check.
+	 * @return void
+	 */
+	private function render_health_row( array $check ): void {
+		printf(
+			'<li class="woassistcart-ai-health-item is-%1$s" data-health-id="%2$s"><strong>%3$s</strong><span>%4$s</span></li>',
+			esc_attr( (string) $check['status'] ),
+			esc_attr( (string) $check['id'] ),
+			esc_html( (string) $check['label'] ),
+			esc_html( (string) $check['text'] )
+		);
+	}
+
+	/**
+	 * WordPress Site Health result shape.
+	 *
+	 * @since 1.0.38
+	 *
+	 * @param string $test        Test ID.
+	 * @param string $status      good, recommended, or critical.
+	 * @param string $description Result text.
+	 * @param string $label       Result label.
+	 * @return array<string,mixed>
+	 */
+	private function site_health_result( string $test, string $status, string $description, string $label ): array {
+		if ( ! in_array( $status, array( 'good', 'recommended', 'critical' ), true ) ) {
+			$status = 'recommended';
+		}
+
+		return array(
+			'label'       => $label,
+			'status'      => $status,
+			'badge'       => array(
+				'label' => __( 'WoAssistCart AI', 'woassistcart-ai' ),
+				'color' => 'blue',
+			),
+			'description' => '<p>' . esc_html( $description ) . '</p>',
+			'actions'     => '',
+			'test'        => $test,
 		);
 	}
 }

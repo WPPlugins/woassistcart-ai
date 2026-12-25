@@ -7,6 +7,8 @@
 
 namespace WoassistcartAi\Agent;
 
+use WoassistcartAi\Agent\Guardrail\Competitor_Blocklist;
+use WoassistcartAi\Analytics\Analytics_Service;
 use WoassistcartAi\Contracts\Conversation_Repository_Interface;
 use WoassistcartAi\Contracts\Logger_Interface;
 use WoassistcartAi\Contracts\Message_Store_Interface;
@@ -16,15 +18,18 @@ use WoassistcartAi\Contracts\Turn_Recorder_Interface;
 use WoassistcartAi\Data\Repository\Message_Repository;
 use WoassistcartAi\Data\Repository\Usage_Repository;
 use WoassistcartAi\Exceptions\Configuration_Exception;
+use WoassistcartAi\Knowledge\Saved_Answers;
 use WoassistcartAi\Language\Fallback_Messages;
 use WoassistcartAi\Language\Language_Catalog;
 use WoassistcartAi\Language\Language_Decision;
 use WoassistcartAi\Language\Language_Resolver;
+use WoassistcartAi\Language\Shopper_Copy;
 use WoassistcartAi\Provider\Message;
 use WoassistcartAi\Provider\Provider_Factory;
 use WoassistcartAi\Sales\Sales_State;
 use WoassistcartAi\Sales\Sales_State_Store;
 use WoassistcartAi\Search\Catalog_Search_Turn;
+use WoassistcartAi\Search\Followup_Intent;
 use WoassistcartAi\Session\Actor;
 use WoassistcartAi\Session\Conversation;
 use WoassistcartAi\Settings;
@@ -168,6 +173,30 @@ final class Turn_Handler {
 	private ?Conversation_Repository_Interface $conversations;
 
 	/**
+	 * Analytics recorder.
+	 *
+	 * @since 1.0.10
+	 * @var Analytics_Service|null
+	 */
+	private ?Analytics_Service $analytics;
+
+	/**
+	 * Merchant-saved answers.
+	 *
+	 * @since 1.0.18
+	 * @var Saved_Answers|null
+	 */
+	private ?Saved_Answers $saved_answers;
+
+	/**
+	 * Competitor blocklist.
+	 *
+	 * @since 1.0.13
+	 * @var Competitor_Blocklist|null
+	 */
+	private ?Competitor_Blocklist $blocklist;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.6.0
@@ -188,6 +217,9 @@ final class Turn_Handler {
 	 * @param Catalog_Search_Turn|null               $catalog_turn  No-AI catalog turn.
 	 * @param Language_Resolver|null                 $languages     Language resolver.
 	 * @param Conversation_Repository_Interface|null $conversations Conversation store.
+	 * @param Analytics_Service|null                 $analytics     Analytics recorder.
+	 * @param Saved_Answers|null                     $saved_answers Merchant-saved answers.
+	 * @param Competitor_Blocklist|null              $blocklist     Competitor blocklist.
 	 */
 	public function __construct(
 		Provider_Factory $factory,
@@ -205,7 +237,10 @@ final class Turn_Handler {
 		?Usage_Repository $usage = null,
 		?Catalog_Search_Turn $catalog_turn = null,
 		?Language_Resolver $languages = null,
-		?Conversation_Repository_Interface $conversations = null
+		?Conversation_Repository_Interface $conversations = null,
+		?Analytics_Service $analytics = null,
+		?Saved_Answers $saved_answers = null,
+		?Competitor_Blocklist $blocklist = null
 	) {
 		$this->factory       = $factory;
 		$this->tools         = $tools;
@@ -223,6 +258,9 @@ final class Turn_Handler {
 		$this->catalog_turn  = $catalog_turn;
 		$this->languages     = $languages ?? new Language_Resolver( $settings );
 		$this->conversations = $conversations;
+		$this->analytics     = $analytics;
+		$this->saved_answers = $saved_answers;
+		$this->blocklist     = $blocklist;
 	}
 
 	/**
@@ -253,6 +291,23 @@ final class Turn_Handler {
 			? $this->sales->load( $conversation, $message )
 			: new Sales_State();
 
+		$product_id = isset( $options['product_id'] ) ? absint( $options['product_id'] ) : 0;
+
+		if ( $product_id < 1 && isset( $conversation->meta['viewing_product_id'] ) ) {
+			$product_id = absint( $conversation->meta['viewing_product_id'] );
+		}
+
+		if ( $product_id > 0 ) {
+			$state->remember_shown_product( $product_id );
+
+			if ( $this->conversations ) {
+				$this->conversations->merge_meta(
+					$conversation->uuid,
+					array( 'viewing_product_id' => $product_id )
+				);
+			}
+		}
+
 		$context = new Agent_Context(
 			$actor,
 			$conversation->id,
@@ -263,11 +318,114 @@ final class Turn_Handler {
 			$conversation->locale,
 			! $this->settings->is_tool_enabled( 'add_to_cart' ),
 			$state,
-			$language->code
+			$language->code,
+			$product_id
 		);
 
+		$request_intent = Followup_Intent::from_message( $message );
+
+		if ( $request_intent->is_order_request() ) {
+			$enabled = $this->settings->get_bool( 'order_requests_enabled', true );
+			$number  = $request_intent->order_number;
+			$text    = $enabled
+				? ( '' !== $number
+					? Shopper_Copy::get( $language->code, 'order_request_form_for', $number )
+					: Shopper_Copy::get( $language->code, 'order_request_form' ) )
+				: Shopper_Copy::get( $language->code, 'order_request_off' );
+			$meta    = $enabled
+				? array(
+					'open_order_request' => true,
+					'order_request_type' => $request_intent->order_request_kind(),
+					'order_number'       => $number,
+					'search'             => array(
+						'mode'     => 'native',
+						'ai'       => false,
+						'followup' => 'order_request',
+					),
+				)
+				: array();
+			$turn    = $this->with_language(
+				new Agent_Turn(
+					Agent_Turn::STATUS_FINAL,
+					$text,
+					array(),
+					array(),
+					$meta
+				),
+				$language
+			);
+			$this->persist_turn( $conversation, $context, $message, $turn );
+
+			return $turn;
+		}
+
+		if ( $request_intent->is_recently_viewed() && $this->catalog_turn ) {
+			$turn = $this->with_language( $this->catalog_turn->run( $context, $message ), $language );
+			$this->persist_turn( $conversation, $context, $message, $turn );
+
+			return $turn;
+		}
+
+		if ( $request_intent->is_buy_again() && $this->catalog_turn ) {
+			$turn = $this->with_language( $this->catalog_turn->run( $context, $message ), $language );
+			$this->persist_turn( $conversation, $context, $message, $turn );
+
+			return $turn;
+		}
+
+		if ( $request_intent->is_free_shipping() && $this->catalog_turn ) {
+			$turn = $this->with_language( $this->catalog_turn->run( $context, $message ), $language );
+			$this->persist_turn( $conversation, $context, $message, $turn );
+
+			return $turn;
+		}
+
+		if ( $request_intent->is_budget() && $this->catalog_turn ) {
+			$turn = $this->with_language( $this->catalog_turn->run( $context, $message ), $language );
+			$this->persist_turn( $conversation, $context, $message, $turn );
+
+			return $turn;
+		}
+
+		if ( $this->settings->get_bool( 'handoff_enabled', true ) && $request_intent->is_handoff() ) {
+			$turn = $this->with_language(
+				new Agent_Turn(
+					Agent_Turn::STATUS_FINAL,
+					Shopper_Copy::get( $language->code, 'handoff' ),
+					array(),
+					array(),
+					array( 'handoff' => true )
+				),
+				$language
+			);
+			$this->persist_turn( $conversation, $context, $message, $turn );
+
+			return $turn;
+		}
+
+		if ( $this->blocklist && $this->blocklist->mentions( $message ) ) {
+			$turn = $this->with_language( $this->blocklist->blocked_turn( $language->code ), $language );
+			$this->persist_turn( $conversation, $context, $message, $turn );
+
+			return $turn;
+		}
+
+		$saved = $this->saved_answer_turn( $message );
+
+		if ( $saved instanceof Agent_Turn ) {
+			$turn = $this->with_language( $saved, $language );
+			$turn = $this->apply_blocklist( $turn, $language->code );
+			$this->persist_turn( $conversation, $context, $message, $turn );
+
+			return $turn;
+		}
+
 		if ( ! $this->factory->is_configured() ) {
-			if ( ! $this->catalog_turn || ! $this->settings->is_tool_enabled( 'search_products' ) ) {
+			$catalog_ok = $this->settings->is_tool_enabled( 'search_products' )
+				|| $this->settings->is_tool_enabled( 'answer_from_store_pages' )
+				|| $this->settings->is_tool_enabled( 'answer_from_knowledge_base' );
+
+			if ( ! $this->catalog_turn || ! $catalog_ok ) {
 				$user_message = ( new Fallback_Messages( $this->settings ) )->get(
 					$language->code,
 					Fallback_Messages::KEY_AI_UNAVAILABLE
@@ -283,6 +441,7 @@ final class Turn_Handler {
 			}
 
 			$turn = $this->with_language( $this->catalog_turn->run( $context, $message ), $language );
+			$turn = $this->apply_blocklist( $turn, $language->code );
 			$this->persist_turn( $conversation, $context, $message, $turn );
 
 			return $turn;
@@ -303,9 +462,73 @@ final class Turn_Handler {
 		);
 
 		$turn = $this->with_language( $runner->run( $context, $message, $this->prior_messages( $conversation->id ) ), $language );
+		$turn = $this->apply_blocklist( $turn, $language->code );
 		$this->persist_turn( $conversation, $context, $message, $turn );
 
 		return $turn;
+	}
+
+	/**
+	 * Strips blocked competitors from a finished turn.
+	 *
+	 * @since 1.0.13
+	 *
+	 * @param Agent_Turn $turn     Turn.
+	 * @param string     $language Language code.
+	 * @return Agent_Turn
+	 */
+	private function apply_blocklist( Agent_Turn $turn, string $language ): Agent_Turn {
+		if ( ! $this->blocklist ) {
+			return $turn;
+		}
+
+		return $this->blocklist->apply_turn( $turn, $language );
+	}
+
+	/**
+	 * Returns a merchant-saved answer when the shopper repeats that question.
+	 *
+	 * Order, policy, buy, knowledge, and handoff messages stay on their own paths.
+	 *
+	 * @since 1.0.18
+	 *
+	 * @param string $message Shopper message.
+	 * @return Agent_Turn|null
+	 */
+	private function saved_answer_turn( string $message ): ?Agent_Turn {
+		if ( ! $this->saved_answers ) {
+			return null;
+		}
+
+		$intent = Followup_Intent::from_message( $message );
+
+		if ( $intent->is_order_status() || $intent->is_policy() || $intent->is_buy() || $intent->is_knowledge() || $intent->is_handoff() || $intent->is_coupon() || $intent->is_checkout() || $intent->is_wishlist() || $intent->is_order_request() || $intent->is_free_shipping() || $intent->is_budget() || $intent->is_buy_again() || $intent->is_recently_viewed() || $intent->is_size_guide() ) {
+			return null;
+		}
+
+		if ( $this->catalog_turn && preg_match( '/\b(?:gift finder|find (?:a |me a )?gift|gift ideas?)\b/i', $message ) ) {
+			return null;
+		}
+
+		$match = $this->saved_answers->match( $message );
+
+		if ( null === $match ) {
+			return null;
+		}
+
+		return new Agent_Turn(
+			Agent_Turn::STATUS_FINAL,
+			$match['answer'],
+			array(),
+			array(),
+			array(
+				'search' => array(
+					'mode'     => 'native',
+					'ai'       => false,
+					'followup' => 'saved_answer',
+				),
+			)
+		);
 	}
 
 	/**
@@ -381,6 +604,86 @@ final class Turn_Handler {
 		);
 
 		$this->sessions->record_turn( $conversation );
+
+		if ( $this->analytics ) {
+			$this->analytics->record_turn( $conversation, $turn );
+		}
+
+		do_action( 'woassistcart_ai_turn_completed', $conversation, $turn );
+
+		if ( $this->conversations && $this->needs_review( $turn ) ) {
+			$this->conversations->merge_meta(
+				$conversation->uuid,
+				array(
+					'needs_review'  => true,
+					'review_reason' => $this->review_reason( $turn ),
+				)
+			);
+		}
+	}
+
+	/**
+	 * Whether the store owner should look at this turn.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param Agent_Turn $turn Turn.
+	 * @return bool
+	 */
+	private function needs_review( Agent_Turn $turn ): bool {
+		if ( ! empty( $turn->meta['handoff'] ) ) {
+			return true;
+		}
+
+		if ( Agent_Turn::STATUS_REFUSED === $turn->status ) {
+			return true;
+		}
+
+		$followup = isset( $turn->meta['search']['followup'] ) ? (string) $turn->meta['search']['followup'] : '';
+
+		if ( 'search' === $followup && array() === $turn->products ) {
+			return true;
+		}
+
+		if ( 'policy' === $followup && array() === $turn->refs ) {
+			return true;
+		}
+
+		$text = strtolower( $turn->text );
+
+		foreach ( array( 'could not find', "couldn't find", 'not available', 'unavailable', 'has not added', 'no matching' ) as $needle ) {
+			if ( str_contains( $text, $needle ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Short reason stored with a review flag.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param Agent_Turn $turn Turn.
+	 * @return string
+	 */
+	private function review_reason( Agent_Turn $turn ): string {
+		if ( ! empty( $turn->meta['handoff'] ) ) {
+			return 'handoff';
+		}
+
+		$followup = isset( $turn->meta['search']['followup'] ) ? (string) $turn->meta['search']['followup'] : '';
+
+		if ( 'policy' === $followup ) {
+			return 'policy';
+		}
+
+		if ( 'search' === $followup ) {
+			return 'search';
+		}
+
+		return 'unanswered';
 	}
 
 	/**

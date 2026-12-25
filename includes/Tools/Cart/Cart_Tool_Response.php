@@ -76,6 +76,7 @@ final class Cart_Tool_Response {
 			Cart_Exception::INVALID_VARIATION,
 			Cart_Exception::INVALID_ATTRIBUTES,
 			Cart_Exception::ITEM_NOT_FOUND,
+			Cart_Exception::INVALID_COUPON,
 		);
 
 		if ( in_array( $exception->get_reason(), $not_found, true ) ) {

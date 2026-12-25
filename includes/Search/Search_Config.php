@@ -114,7 +114,8 @@ final class Search_Config {
 	 * @return bool
 	 */
 	public function include_out_of_stock(): bool {
-		return $this->settings->get_bool( 'search_include_out_of_stock', false );
+		return $this->settings->get_bool( 'search_include_out_of_stock', false )
+			|| $this->settings->get_bool( 'stock_alerts_enabled', false );
 	}
 
 	/**

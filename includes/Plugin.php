@@ -10,10 +10,22 @@ namespace WoassistcartAi;
 defined( 'ABSPATH' ) || exit;
 
 use WoassistcartAi\Admin\Ajax;
+use WoassistcartAi\Admin\Analytics_Page;
 use WoassistcartAi\Admin\Dashboard;
+use WoassistcartAi\Admin\Recovery_Page;
+use WoassistcartAi\Admin\Stock_Alerts_Page;
+use WoassistcartAi\Admin\Sales_Agent_Page;
+use WoassistcartAi\Admin\Support_Page;
+use WoassistcartAi\Admin\Leads_Page;
+use WoassistcartAi\Admin\Test_Chat;
+use WoassistcartAi\Admin\Voice_Image_Page;
+use WoassistcartAi\Analytics\Analytics_Service;
 use WoassistcartAi\Admin\Menu;
 use WoassistcartAi\Admin\Notices;
+use WoassistcartAi\Admin\Conversation_Inbox;
 use WoassistcartAi\Admin\Settings_Page;
+use WoassistcartAi\Admin\Guided_Demo;
+use WoassistcartAi\Admin\Setup_Wizard;
 use WoassistcartAi\Admin\System_Status;
 use WoassistcartAi\Cache\Cache;
 use WoassistcartAi\Cache\Cache_Key_Builder;
@@ -23,14 +35,42 @@ use WoassistcartAi\Contracts\Logger_Interface;
 use WoassistcartAi\Cron\Daily_Cleanup_Job;
 use WoassistcartAi\Cron\Scheduler;
 use WoassistcartAi\Data\Migrator;
+use WoassistcartAi\Data\Repository\Analytics_Event_Repository;
+use WoassistcartAi\Data\Repository\Cart_Recovery_Repository;
+use WoassistcartAi\Data\Repository\Stock_Alert_Repository;
+use WoassistcartAi\Data\Repository\Wishlist_Repository;
+use WoassistcartAi\Recovery\Cart_Recovery_Service;
+use WoassistcartAi\Recovery\Cart_Recovery_Tracker;
+use WoassistcartAi\Stock\Stock_Alert_Service;
+use WoassistcartAi\Stock\Stock_Alert_Tracker;
+use WoassistcartAi\Wishlist\Wishlist_Service;
+use WoassistcartAi\Cart\Budget_Meter;
+use WoassistcartAi\Shipping\Free_Shipping_Meter;
+use WoassistcartAi\Catalog\Recently_Viewed_Store;
+use WoassistcartAi\Search\Gift_Finder;
+use WoassistcartAi\Search\Size_Guide;
+use WoassistcartAi\REST\Recently_Viewed_Controller;
+use WoassistcartAi\Wishlist\Wishlist_Tracker;
+use WoassistcartAi\Webhooks\Webhook_Dispatcher;
+use WoassistcartAi\Webhooks\Webhook_Tracker;
 use WoassistcartAi\Data\Repository\Audit_Repository;
 use WoassistcartAi\Data\Repository\Conversation_Repository;
 use WoassistcartAi\Data\Repository\Idempotency_Repository;
 use WoassistcartAi\Data\Repository\Intent_Repository;
+use WoassistcartAi\Data\Repository\Feedback_Repository;
 use WoassistcartAi\Data\Repository\Message_Repository;
 use WoassistcartAi\Data\Repository\Usage_Repository;
 use WoassistcartAi\Data\Schema;
 use WoassistcartAi\Data\Table_Names;
+use WoassistcartAi\Handoff\Handoff_Service;
+use WoassistcartAi\Orders\Order_Request_Desk;
+use WoassistcartAi\LiveChat\Live_Chat;
+use WoassistcartAi\Channels\Channel_Desk;
+use WoassistcartAi\Channels\Channel_Gateway;
+use WoassistcartAi\Support\Support_Desk;
+use WoassistcartAi\Knowledge\Knowledge_Base;
+use WoassistcartAi\Knowledge\Saved_Answers;
+use WoassistcartAi\Knowledge\Store_Knowledge;
 use WoassistcartAi\Language\Fallback_Messages;
 use WoassistcartAi\Language\Language_Resolver;
 use WoassistcartAi\License\Feature_Gate;
@@ -39,12 +79,16 @@ use WoassistcartAi\Logging\Logger;
 use WoassistcartAi\Logging\Wc_Logger_Handler;
 use WoassistcartAi\Agent\Agent_Runner;
 use WoassistcartAi\Agent\Fragments\Cart_Context_Fragment;
+use WoassistcartAi\Agent\Fragments\Current_Product_Fragment;
 use WoassistcartAi\Agent\Fragments\Grounding_Fragment;
 use WoassistcartAi\Agent\Fragments\Identity_Fragment;
 use WoassistcartAi\Agent\Fragments\Language_Fragment;
+use WoassistcartAi\Agent\Fragments\Blocklist_Fragment;
 use WoassistcartAi\Agent\Fragments\Policy_Fragment;
+use WoassistcartAi\Agent\Fragments\Sales_Fragment;
 use WoassistcartAi\Agent\Fragments\Tool_Usage_Fragment;
 use WoassistcartAi\Agent\Grounding_Builder;
+use WoassistcartAi\Agent\Guardrail\Competitor_Blocklist;
 use WoassistcartAi\Agent\Guardrail\Guardrail_Chain;
 use WoassistcartAi\Agent\Guardrail\Html_Strip_Guardrail;
 use WoassistcartAi\Agent\Guardrail\Injection_Guardrail;
@@ -53,9 +97,13 @@ use WoassistcartAi\Agent\Guardrail\Price_Claim_Guardrail;
 use WoassistcartAi\Agent\Prompt_Composer;
 use WoassistcartAi\Agent\Turn_Handler;
 use WoassistcartAi\Data\Repository\Tool_Call_Repository;
+use WoassistcartAi\Provider\Claude\Claude_Provider;
 use WoassistcartAi\Provider\Gemini\Gemini_Provider;
 use WoassistcartAi\Provider\Http_Client;
+use WoassistcartAi\Provider\OpenAI\Compatible_Provider;
 use WoassistcartAi\Provider\OpenAI\Openai_Provider;
+use WoassistcartAi\Provider\OpenRouter\Openrouter_Provider;
+use WoassistcartAi\Privacy\Chat_Consent;
 use WoassistcartAi\Privacy\Personal_Data_Eraser;
 use WoassistcartAi\Privacy\Personal_Data_Exporter;
 use WoassistcartAi\Privacy\Privacy_Registrar;
@@ -63,7 +111,10 @@ use WoassistcartAi\Provider\Provider_Factory;
 use WoassistcartAi\Provider\Provider_Registry;
 use WoassistcartAi\Cart\Cart_Guard;
 use WoassistcartAi\Comparison\Product_Comparer;
+use WoassistcartAi\Coupon\Coupon_Catalog;
+use WoassistcartAi\Leads\Lead_Book;
 use WoassistcartAi\Frontend\Floating_Launcher;
+use WoassistcartAi\Frontend\Product_Ask;
 use WoassistcartAi\Frontend\Quick_Actions;
 use WoassistcartAi\Frontend\Shortcode;
 use WoassistcartAi\Frontend\Storefront;
@@ -71,11 +122,24 @@ use WoassistcartAi\Frontend\Ui_Payload;
 use WoassistcartAi\Frontend\Widget_Renderer;
 use WoassistcartAi\REST\Actor_Resolver;
 use WoassistcartAi\REST\Cart_Controller;
+use WoassistcartAi\REST\Checkout_Controller;
+use WoassistcartAi\Checkout\Checkout_Desk;
 use WoassistcartAi\REST\Catalog_Search_Controller;
 use WoassistcartAi\REST\Config_Controller;
 use WoassistcartAi\REST\Confirm_Controller;
 use WoassistcartAi\REST\Cookie_Auth_Bootstrap;
 use WoassistcartAi\REST\Conversation_Controller;
+use WoassistcartAi\REST\Handoff_Controller;
+use WoassistcartAi\REST\Order_Request_Controller;
+use WoassistcartAi\REST\Live_Chat_Controller;
+use WoassistcartAi\REST\Channel_Controller;
+use WoassistcartAi\REST\Mcp_Controller;
+use WoassistcartAi\Mcp\Mcp_Server;
+use WoassistcartAi\REST\Image_Search_Controller;
+use WoassistcartAi\REST\Stock_Alert_Controller;
+use WoassistcartAi\REST\Wishlist_Controller;
+use WoassistcartAi\REST\Feedback_Controller;
+use WoassistcartAi\REST\Lead_Controller;
 use WoassistcartAi\REST\Conversation_Token;
 use WoassistcartAi\REST\Error_Mapper;
 use WoassistcartAi\REST\Message_Controller;
@@ -90,6 +154,7 @@ use WoassistcartAi\Recommendation\Candidate_Filter;
 use WoassistcartAi\Recommendation\Recommendation_Classifier;
 use WoassistcartAi\Recommendation\Recommendation_Config;
 use WoassistcartAi\Recommendation\Recommendation_Context_Builder;
+use WoassistcartAi\Recommendation\Recommendation_Pairings;
 use WoassistcartAi\Recommendation\Recommendation_Service;
 use WoassistcartAi\Recommendation\Recommender;
 use WoassistcartAi\Recommendation\Requirement_Scorer;
@@ -101,14 +166,18 @@ use WoassistcartAi\Security\Nonce_Manager;
 use WoassistcartAi\Security\Redactor;
 use WoassistcartAi\Security\Url_Validator;
 use WoassistcartAi\Sales\Sales_Playbook;
+use WoassistcartAi\Sales\Guided_Selling;
 use WoassistcartAi\Sales\Sales_State_Store;
 use WoassistcartAi\Search\Intent_Extractor;
 use WoassistcartAi\Search\Candidate_Validator;
+use WoassistcartAi\Search\Catalog_Lexicon;
+use WoassistcartAi\Search\Semantic_Catalog_Search;
 use WoassistcartAi\Search\Catalog_Search_Turn;
 use WoassistcartAi\Search\Result_Ranker;
 use WoassistcartAi\Search\Search_Config;
 use WoassistcartAi\Search\Search_Example_Generator;
 use WoassistcartAi\Search\Search_Router;
+use WoassistcartAi\Search\Image_Search_Service;
 use WoassistcartAi\Search\Storefront_Search;
 use WoassistcartAi\Search\Taxonomy_Mapper;
 use WoassistcartAi\Search\WooCommerce_Search_Provider;
@@ -120,6 +189,8 @@ use WoassistcartAi\Order\Conversation_Guest_Order_Grant_Store;
 use WoassistcartAi\Order\Order_Service;
 use WoassistcartAi\Tools\Cart\Add_To_Cart_Tool;
 use WoassistcartAi\Tools\Cart\Clear_Cart_Tool;
+use WoassistcartAi\Tools\Coupon\Apply_Coupon_Tool;
+use WoassistcartAi\Tools\Coupon\List_Available_Coupons_Tool;
 use WoassistcartAi\Tools\Cart\Get_Cart_Tool;
 use WoassistcartAi\Tools\Cart\Remove_From_Cart_Tool;
 use WoassistcartAi\Tools\Cart\Update_Quantity_Tool;
@@ -130,6 +201,8 @@ use WoassistcartAi\Tools\Order\Get_Order_Tool;
 use WoassistcartAi\Tools\Order\List_My_Orders_Tool;
 use WoassistcartAi\Tools\Order\Verify_Guest_Order_Tool;
 use WoassistcartAi\Tools\Product\Answer_From_Product_Content_Tool;
+use WoassistcartAi\Tools\Store\Answer_From_Knowledge_Tool;
+use WoassistcartAi\Tools\Store\Answer_From_Store_Pages_Tool;
 use WoassistcartAi\Tools\Product\Check_Availability_Tool;
 use WoassistcartAi\Tools\Product\Compare_Products_Tool;
 use WoassistcartAi\Tools\Product\Get_Product_Details_Tool;
@@ -554,6 +627,26 @@ final class Plugin {
 		$cleanup = $this->container->get( 'cron.cleanup' );
 		$cleanup->register();
 
+		/** @var Cart_Recovery_Tracker $recovery */
+		$recovery = $this->container->get( 'recovery.tracker' );
+		$recovery->register();
+
+		/** @var Stock_Alert_Tracker $stock_alerts */
+		$stock_alerts = $this->container->get( 'stock.tracker' );
+		$stock_alerts->register();
+
+		/** @var Wishlist_Tracker $wishlist */
+		$wishlist = $this->container->get( 'wishlist.tracker' );
+		$wishlist->register();
+
+		/** @var Recently_Viewed_Store $recently_viewed */
+		$recently_viewed = $this->container->get( 'recently.viewed' );
+		$recently_viewed->register();
+
+		/** @var Webhook_Tracker $webhooks */
+		$webhooks = $this->container->get( 'webhook.tracker' );
+		$webhooks->register();
+
 		/** @var Storefront $storefront */
 		$storefront = $this->container->get( 'frontend' );
 		$storefront->register();
@@ -578,9 +671,21 @@ final class Plugin {
 		$settings_page = $this->container->get( 'admin.settings_page' );
 		add_action( 'admin_init', array( $settings_page, 'register' ) );
 
+		/** @var Conversation_Inbox $inbox */
+		$inbox = $this->container->get( 'admin.inbox' );
+		$inbox->register();
+
 		/** @var Ajax $ajax */
 		$ajax = $this->container->get( 'admin.ajax' );
 		$ajax->register();
+
+		/** @var Test_Chat $test_chat */
+		$test_chat = $this->container->get( 'admin.test_chat' );
+		$test_chat->register();
+
+		/** @var Recovery_Page $recovery_page */
+		$recovery_page = $this->container->get( 'admin.recovery' );
+		$recovery_page->register();
 
 		/** @var Notices $notices */
 		$notices = $this->container->get( 'admin.notices' );
@@ -685,7 +790,7 @@ final class Plugin {
 
 		$container->set(
 			'urls',
-			static fn(): Url_Validator => new Url_Validator()
+			static fn( Container $c ): Url_Validator => new Url_Validator( $c->get( 'settings' ) )
 		);
 
 		$container->set(
@@ -737,6 +842,11 @@ final class Plugin {
 		);
 
 		$container->set(
+			'repo.feedback',
+			static fn( Container $c ): Feedback_Repository => new Feedback_Repository( $c->get( 'tables' ) )
+		);
+
+		$container->set(
 			'repo.usage',
 			static fn( Container $c ): Usage_Repository => new Usage_Repository( $c->get( 'tables' ) )
 		);
@@ -744,6 +854,101 @@ final class Plugin {
 		$container->set(
 			'repo.tool_calls',
 			static fn( Container $c ): Tool_Call_Repository => new Tool_Call_Repository( $c->get( 'tables' ) )
+		);
+
+		$container->set(
+			'repo.analytics',
+			static fn( Container $c ): Analytics_Event_Repository => new Analytics_Event_Repository( $c->get( 'tables' ) )
+		);
+
+		$container->set(
+			'analytics.service',
+			static fn( Container $c ): Analytics_Service => new Analytics_Service(
+				$c->get( 'settings' ),
+				$c->get( 'repo.analytics' ),
+				$c->get( 'tables' )
+			)
+		);
+
+		$container->set(
+			'repo.cart_recovery',
+			static fn( Container $c ): Cart_Recovery_Repository => new Cart_Recovery_Repository( $c->get( 'tables' ) )
+		);
+
+		$container->set(
+			'recovery.service',
+			static fn( Container $c ): Cart_Recovery_Service => new Cart_Recovery_Service(
+				$c->get( 'settings' ),
+				$c->get( 'repo.cart_recovery' ),
+				$c->get( 'tables' )
+			)
+		);
+
+		$container->set(
+			'recovery.tracker',
+			static fn( Container $c ): Cart_Recovery_Tracker => new Cart_Recovery_Tracker(
+				$c->get( 'recovery.service' ),
+				$c->get( 'settings' )
+			)
+		);
+
+		$container->set(
+			'repo.stock_alerts',
+			static fn( Container $c ): Stock_Alert_Repository => new Stock_Alert_Repository( $c->get( 'tables' ) )
+		);
+
+		$container->set(
+			'stock.service',
+			static fn( Container $c ): Stock_Alert_Service => new Stock_Alert_Service(
+				$c->get( 'settings' ),
+				$c->get( 'repo.stock_alerts' ),
+				$c->get( 'tables' ),
+				$c->get( 'wc.projector' )
+			)
+		);
+
+		$container->set(
+			'stock.tracker',
+			static fn( Container $c ): Stock_Alert_Tracker => new Stock_Alert_Tracker(
+				$c->get( 'stock.service' )
+			)
+		);
+
+		$container->set(
+			'repo.wishlist',
+			static fn( Container $c ): Wishlist_Repository => new Wishlist_Repository( $c->get( 'tables' ) )
+		);
+
+		$container->set(
+			'wishlist.service',
+			static fn( Container $c ): Wishlist_Service => new Wishlist_Service(
+				$c->get( 'settings' ),
+				$c->get( 'repo.wishlist' ),
+				$c->get( 'tables' ),
+				$c->get( 'wc.projector' )
+			)
+		);
+
+		$container->set(
+			'wishlist.tracker',
+			static fn( Container $c ): Wishlist_Tracker => new Wishlist_Tracker(
+				$c->get( 'wishlist.service' )
+			)
+		);
+
+		$container->set(
+			'webhook.dispatcher',
+			static fn( Container $c ): Webhook_Dispatcher => new Webhook_Dispatcher(
+				$c->get( 'settings' ),
+				$c->get( 'urls' )
+			)
+		);
+
+		$container->set(
+			'webhook.tracker',
+			static fn( Container $c ): Webhook_Tracker => new Webhook_Tracker(
+				$c->get( 'webhook.dispatcher' )
+			)
 		);
 
 		$container->set(
@@ -842,7 +1047,11 @@ final class Plugin {
 				$c->get( 'repo.usage' ),
 				$c->get( 'repo.audit' ),
 				$c->get( 'settings' ),
-				$c->get( 'logger' )
+				$c->get( 'logger' ),
+				$c->get( 'analytics.service' ),
+				$c->get( 'recovery.service' ),
+				$c->get( 'stock.service' ),
+				$c->get( 'wishlist.service' )
 			)
 		);
 
@@ -851,7 +1060,8 @@ final class Plugin {
 			static fn( Container $c ): Assets => new Assets(
 				$c->get( 'admin.settings_page' ),
 				$c->get( 'settings' ),
-				$c->get( 'nonces' )
+				$c->get( 'nonces' ),
+				$c->get( 'live_chat' )
 			)
 		);
 
@@ -878,11 +1088,22 @@ final class Plugin {
 		);
 
 		$container->set(
+			'frontend.ask',
+			static fn( Container $c ): Product_Ask => new Product_Ask(
+				$c->get( 'settings' ),
+				$c->get( 'frontend.renderer' ),
+				$c->get( 'frontend.launcher' ),
+				$c->get( 'assets' )
+			)
+		);
+
+		$container->set(
 			'frontend',
 			static fn( Container $c ): Storefront => new Storefront(
 				$c->get( 'frontend.shortcode' ),
 				$c->get( 'frontend.launcher' ),
-				$c->get( 'assets' )
+				$c->get( 'assets' ),
+				$c->get( 'frontend.ask' )
 			)
 		);
 	}
@@ -916,11 +1137,30 @@ final class Plugin {
 		);
 
 		$container->set(
+			'search.lexicon',
+			static fn( Container $c ): Catalog_Lexicon => new Catalog_Lexicon(
+				$c->get( 'settings' ),
+				$c->get( 'cache' )
+			)
+		);
+
+		$container->set(
+			'search.semantic',
+			static fn( Container $c ): Semantic_Catalog_Search => new Semantic_Catalog_Search(
+				$c->get( 'settings' ),
+				$c->get( 'cache' )
+			)
+		);
+
+		$container->set(
 			'wc.catalog.native',
 			static fn( Container $c ): Catalog_Search_Service => new Catalog_Search_Service(
 				$c->get( 'wc.catalog_query' ),
 				$c->get( 'cache' ),
-				$c->get( 'sanitizer' )
+				$c->get( 'sanitizer' ),
+				$c->get( 'search.lexicon' ),
+				$c->get( 'settings' ),
+				$c->get( 'search.semantic' )
 			)
 		);
 
@@ -983,13 +1223,120 @@ final class Plugin {
 		);
 
 		$container->set(
+			'blocklist',
+			static fn( Container $c ): Competitor_Blocklist => new Competitor_Blocklist( $c->get( 'settings' ) )
+		);
+
+		$container->set(
 			'search.tool',
 			static fn( Container $c ): Search_Products_Tool => new Search_Products_Tool(
 				$c->get( 'wc.catalog' ),
 				$c->get( 'wc.products' ),
 				$c->get( 'search.intent' ),
 				$c->get( 'search.mapper' ),
-				$c->get( 'search.config' )
+				$c->get( 'search.config' ),
+				$c->get( 'blocklist' )
+			)
+		);
+
+		$container->set(
+			'handoff.service',
+			static fn( Container $c ): Handoff_Service => new Handoff_Service(
+				$c->get( 'settings' ),
+				$c->get( 'repo.messages' ),
+				$c->get( 'repo.conversations' ),
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'order.request_desk',
+			static fn( Container $c ): Order_Request_Desk => new Order_Request_Desk(
+				$c->get( 'settings' ),
+				$c->get( 'order.service' ),
+				$c->get( 'repo.conversations' ),
+				$c->get( 'handoff.service' ),
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'live_chat',
+			static fn( Container $c ): Live_Chat => new Live_Chat(
+				$c->get( 'settings' ),
+				$c->get( 'repo.messages' ),
+				$c->get( 'repo.conversations' ),
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'channel.gateway',
+			static fn( Container $c ): Channel_Gateway => new Channel_Gateway(
+				$c->get( 'settings' ),
+				$c->get( 'credentials' ),
+				$c->get( 'http' ),
+				$c->get( 'logger' )
+			)
+		);
+
+		$container->set(
+			'checkout.desk',
+			static fn( Container $c ): Checkout_Desk => new Checkout_Desk(
+				$c->get( 'settings' ),
+				$c->get( 'wc.cart' )
+			)
+		);
+
+		$container->set(
+			'mcp.server',
+			static fn( Container $c ): Mcp_Server => new Mcp_Server(
+				$c->get( 'settings' ),
+				$c->get( 'tools.registry' ),
+				$c->get( 'tools.executor' )
+			)
+		);
+
+		$container->set(
+			'channel.desk',
+			static fn( Container $c ): Channel_Desk => new Channel_Desk(
+				$c->get( 'settings' ),
+				$c->get( 'sessions' ),
+				$c->get( 'repo.conversations' ),
+				$c->get( 'agent.turns' ),
+				$c->get( 'channel.gateway' ),
+				$c->get( 'sanitizer' ),
+				$c->get( 'live_chat' )
+			)
+		);
+
+		$container->set(
+			'knowledge.store',
+			static fn( Container $c ): Store_Knowledge => new Store_Knowledge(
+				$c->get( 'settings' ),
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'knowledge.base',
+			static fn( Container $c ): Knowledge_Base => new Knowledge_Base(
+				$c->get( 'settings' ),
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'knowledge.saved_answers',
+			static fn( Container $c ): Saved_Answers => new Saved_Answers(
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'coupon.catalog',
+			static fn( Container $c ): Coupon_Catalog => new Coupon_Catalog(
+				$c->get( 'sanitizer' )
 			)
 		);
 
@@ -1002,7 +1349,19 @@ final class Plugin {
 				$c->get( 'tools.executor' ),
 				$c->get( 'recommend.service' ),
 				$c->get( 'recommend.builder' ),
-				$c->get( 'language.fallbacks' )
+				$c->get( 'language.fallbacks' ),
+				$c->get( 'knowledge.store' ),
+				$c->get( 'knowledge.base' ),
+				$c->get( 'sales.guided' ),
+				$c->get( 'coupon.catalog' ),
+				$c->get( 'wc.cart' ),
+				$c->get( 'settings' ),
+				$c->get( 'wishlist.service' ),
+				$c->get( 'order.service' ),
+				$c->get( 'recently.viewed' ),
+				$c->get( 'gift.finder' ),
+				$c->get( 'size.guide' ),
+				$c->get( 'budget.meter' )
 			)
 		);
 
@@ -1036,12 +1395,56 @@ final class Plugin {
 		);
 
 		$container->set(
+			'size.guide',
+			static fn( Container $c ): Size_Guide => new Size_Guide(
+				$c->get( 'settings' ),
+				$c->get( 'wc.products' )
+			)
+		);
+
+		$container->set(
+			'gift.finder',
+			static fn( Container $c ): Gift_Finder => new Gift_Finder(
+				$c->get( 'settings' ),
+				$c->get( 'repo.conversations' )
+			)
+		);
+
+		$container->set(
+			'recently.viewed',
+			static fn( Container $c ): Recently_Viewed_Store => new Recently_Viewed_Store(
+				$c->get( 'settings' ),
+				$c->get( 'wc.products' ),
+				$c->get( 'cart.bootstrapper' )
+			)
+		);
+
+		$container->set(
+			'shipping.free_meter',
+			static fn( Container $c ): Free_Shipping_Meter => new Free_Shipping_Meter(
+				$c->get( 'settings' )
+			)
+		);
+
+		$container->set(
+			'budget.meter',
+			static fn( Container $c ): Budget_Meter => new Budget_Meter(
+				$c->get( 'settings' ),
+				$c->get( 'cart.bootstrapper' ),
+				$c->get( 'search.intent' )
+			)
+		);
+
+		$container->set(
 			'wc.cart',
 			static fn( Container $c ): Cart_Service => new Cart_Service(
 				$c->get( 'cart.bootstrapper' ),
 				$c->get( 'wc.projector' ),
 				$c->get( 'cart.guard' ),
-				$c->get( 'sanitizer' )
+				$c->get( 'sanitizer' ),
+				$c->get( 'shipping.free_meter' ),
+				$c->get( 'settings' ),
+				$c->get( 'budget.meter' )
 			)
 		);
 
@@ -1061,7 +1464,7 @@ final class Plugin {
 
 		$container->set(
 			'recommend.filter',
-			static fn(): Candidate_Filter => new Candidate_Filter()
+			static fn( Container $c ): Candidate_Filter => new Candidate_Filter( $c->get( 'blocklist' ) )
 		);
 
 		$container->set(
@@ -1101,6 +1504,13 @@ final class Plugin {
 		);
 
 		$container->set(
+			'recommend.pairings',
+			static fn( Container $c ): Recommendation_Pairings => new Recommendation_Pairings(
+				$c->get( 'settings' )
+			)
+		);
+
+		$container->set(
 			'recommend.service',
 			static fn( Container $c ): Recommendation_Service => new Recommendation_Service(
 				$c->get( 'recommend.config' ),
@@ -1109,7 +1519,8 @@ final class Plugin {
 				$c->get( 'wc.related' ),
 				$c->get( 'recommend.classifier' ),
 				$c->get( 'cache' ),
-				$c->get( 'logger' )
+				$c->get( 'logger' ),
+				$c->get( 'recommend.pairings' )
 			)
 		);
 
@@ -1177,14 +1588,16 @@ final class Plugin {
 			static fn( Container $c ): Personal_Data_Exporter => new Personal_Data_Exporter(
 				$c->get( 'repo.conversations' ),
 				$c->get( 'repo.messages' ),
-				$c->get( 'repo.tool_calls' )
+				$c->get( 'repo.tool_calls' ),
+				$c->get( 'leads.book' )
 			)
 		);
 
 		$container->set(
 			'privacy.eraser',
 			static fn( Container $c ): Personal_Data_Eraser => new Personal_Data_Eraser(
-				$c->get( 'repo.conversations' )
+				$c->get( 'repo.conversations' ),
+				$c->get( 'leads.book' )
 			)
 		);
 
@@ -1210,6 +1623,14 @@ final class Plugin {
 		);
 
 		$container->set(
+			'sales.guided',
+			static fn( Container $c ): Guided_Selling => new Guided_Selling(
+				$c->get( 'settings' ),
+				$c->get( 'search.intent' )
+			)
+		);
+
+		$container->set(
 			'tools.orchestrator',
 			static fn( Container $c ): Tool_Orchestrator => new Tool_Orchestrator(
 				$c->get( 'tools.executor' ),
@@ -1230,7 +1651,10 @@ final class Plugin {
 				array(
 					new Identity_Fragment(),
 					new Policy_Fragment(),
+					new Blocklist_Fragment( $c->get( 'blocklist' ) ),
+					new Current_Product_Fragment(),
 					new Language_Fragment(),
+					new Sales_Fragment( $c->get( 'sales.guided' ) ),
 					new Tool_Usage_Fragment(),
 					new Cart_Context_Fragment( $c->get( 'wc.cart' ) ),
 					new Grounding_Fragment( $c->get( 'agent.grounding' ) ),
@@ -1289,7 +1713,10 @@ final class Plugin {
 				$c->get( 'repo.usage' ),
 				$c->get( 'search.catalog_turn' ),
 				$c->get( 'language.resolver' ),
-				$c->get( 'repo.conversations' )
+				$c->get( 'repo.conversations' ),
+				$c->get( 'analytics.service' ),
+				$c->get( 'knowledge.saved_answers' ),
+				$c->get( 'blocklist' )
 			)
 		);
 	}
@@ -1325,11 +1752,25 @@ final class Plugin {
 				$container->get( 'sanitizer' )
 			)
 		);
+		$registry->register(
+			new Answer_From_Store_Pages_Tool(
+				$container->get( 'knowledge.store' ),
+				$container->get( 'sanitizer' )
+			)
+		);
+		$registry->register(
+			new Answer_From_Knowledge_Tool(
+				$container->get( 'knowledge.base' ),
+				$container->get( 'sanitizer' )
+			)
+		);
 		$registry->register( new Get_Cart_Tool( $container->get( 'wc.cart' ) ) );
 		$registry->register( new Add_To_Cart_Tool( $container->get( 'wc.cart' ) ) );
 		$registry->register( new Update_Quantity_Tool( $container->get( 'wc.cart' ) ) );
 		$registry->register( new Remove_From_Cart_Tool( $container->get( 'wc.cart' ) ) );
 		$registry->register( new Clear_Cart_Tool( $container->get( 'wc.cart' ) ) );
+		$registry->register( new List_Available_Coupons_Tool( $container->get( 'coupon.catalog' ) ) );
+		$registry->register( new Apply_Coupon_Tool( $container->get( 'wc.cart' ) ) );
 		$registry->register( new List_My_Orders_Tool( $container->get( 'order.service' ) ) );
 		$registry->register( new Get_Order_Tool( $container->get( 'order.service' ) ) );
 		$registry->register( new Verify_Guest_Order_Tool( $container->get( 'order.service' ) ) );
@@ -1362,6 +1803,36 @@ final class Plugin {
 			static fn(): Gemini_Provider => new Gemini_Provider(
 				$container->get( 'http' ),
 				$container->get( 'credentials' )->get( Gemini_Provider::ID ),
+				$container->get( 'settings' )
+			)
+		);
+
+		$registry->register_lazy(
+			Claude_Provider::ID,
+			__( 'Claude', 'woassistcart-ai' ),
+			static fn(): Claude_Provider => new Claude_Provider(
+				$container->get( 'http' ),
+				$container->get( 'credentials' )->get( Claude_Provider::ID ),
+				$container->get( 'settings' )
+			)
+		);
+
+		$registry->register_lazy(
+			Openrouter_Provider::ID,
+			__( 'OpenRouter', 'woassistcart-ai' ),
+			static fn(): Openrouter_Provider => new Openrouter_Provider(
+				$container->get( 'http' ),
+				$container->get( 'credentials' )->get( Openrouter_Provider::ID ),
+				$container->get( 'settings' )
+			)
+		);
+
+		$registry->register_lazy(
+			Compatible_Provider::ID,
+			__( 'OpenAI-compatible', 'woassistcart-ai' ),
+			static fn(): Compatible_Provider => new Compatible_Provider(
+				$container->get( 'http' ),
+				$container->get( 'credentials' )->get( Compatible_Provider::ID ),
 				$container->get( 'settings' )
 			)
 		);
@@ -1416,7 +1887,8 @@ final class Plugin {
 				$c->get( 'rest.actors' ),
 				$c->get( 'rest.tokens' ),
 				$c->get( 'repo.conversations' ),
-				$c->get( 'cart.session_proof' )
+				$c->get( 'cart.session_proof' ),
+				$c->get( 'credentials' )
 			)
 		);
 
@@ -1430,12 +1902,15 @@ final class Plugin {
 						$c->get( 'nonces' ),
 						$c->get( 'rest.permissions' ),
 						$c->get( 'frontend.quick_actions' ),
-						$c->get( 'search.examples' )
+						$c->get( 'search.examples' ),
+						$c->get( 'coupon.catalog' ),
+						new Chat_Consent( $c->get( 'settings' ), $c->get( 'repo.conversations' ) )
 					),
 					new Conversation_Controller(
 						$c->get( 'rest.errors' ),
 						$c->get( 'sessions' ),
-						$c->get( 'rest.permissions' )
+						$c->get( 'rest.permissions' ),
+						new Chat_Consent( $c->get( 'settings' ), $c->get( 'repo.conversations' ) )
 					),
 					new Message_Controller(
 						$c->get( 'rest.errors' ),
@@ -1448,7 +1923,10 @@ final class Plugin {
 						$c->get( 'audit' ),
 						$c->get( 'language.fallbacks' ),
 						$c->get( 'language.resolver' ),
-						$c->get( 'search.examples' )
+						$c->get( 'search.examples' ),
+						$c->get( 'repo.messages' ),
+						$c->get( 'live_chat' ),
+						new Chat_Consent( $c->get( 'settings' ), $c->get( 'repo.conversations' ) )
 					),
 					new Product_Refresh_Controller(
 						$c->get( 'rest.errors' ),
@@ -1493,11 +1971,90 @@ final class Plugin {
 						$c->get( 'frontend.ui' ),
 						$c->get( 'rest.permissions' )
 					),
+					new Checkout_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'checkout.desk' ),
+						$c->get( 'rest.permissions' )
+					),
 					new Confirm_Controller(
 						$c->get( 'rest.errors' ),
 						$c->get( 'confirmations' ),
 						$c->get( 'tools.registry' ),
 						$c->get( 'sessions' ),
+						$c->get( 'frontend.ui' ),
+						$c->get( 'rest.permissions' ),
+						$c->get( 'analytics.service' )
+					),
+					new Handoff_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'handoff.service' ),
+						$c->get( 'sessions' ),
+						$c->get( 'rest.permissions' ),
+						$c->get( 'audit' )
+					),
+					new Order_Request_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'order.request_desk' ),
+						$c->get( 'sessions' ),
+						$c->get( 'rest.permissions' ),
+						$c->get( 'audit' )
+					),
+					new Live_Chat_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'live_chat' ),
+						$c->get( 'sessions' ),
+						$c->get( 'rest.permissions' ),
+						$c->get( 'repo.conversations' )
+					),
+					new Channel_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'channel.desk' ),
+						$c->get( 'settings' ),
+						$c->get( 'credentials' ),
+						$c->get( 'rest.permissions' )
+					),
+					new Mcp_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'mcp.server' ),
+						$c->get( 'rest.permissions' )
+					),
+					new Stock_Alert_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'stock.service' ),
+						$c->get( 'rest.permissions' )
+					),
+					new Wishlist_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'wishlist.service' ),
+						$c->get( 'rest.permissions' )
+					),
+					new Recently_Viewed_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'recently.viewed' ),
+						$c->get( 'rest.permissions' )
+					),
+					new Lead_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'leads.book' ),
+						$c->get( 'settings' ),
+						$c->get( 'rest.permissions' )
+					),
+					new Feedback_Controller(
+						$c->get( 'rest.errors' ),
+						$c->get( 'sessions' ),
+						$c->get( 'repo.messages' ),
+						$c->get( 'repo.feedback' ),
+						$c->get( 'repo.conversations' ),
+						$c->get( 'settings' ),
+						$c->get( 'rest.permissions' )
+					),
+					new Image_Search_Controller(
+						$c->get( 'rest.errors' ),
+						new Image_Search_Service(
+							$c->get( 'settings' ),
+							$c->get( 'provider.factory' ),
+							new Storefront_Search( $c->get( 'search.tool' ), $c->get( 'settings' ) )
+						),
 						$c->get( 'frontend.ui' ),
 						$c->get( 'rest.permissions' )
 					),
@@ -1540,7 +2097,8 @@ final class Plugin {
 				$c->get( 'tables' ),
 				$c->get( 'repo.usage' ),
 				$c->get( 'repo.conversations' ),
-				$c->get( 'repo.tool_calls' )
+				$c->get( 'repo.tool_calls' ),
+				$c->get( 'analytics.service' )
 			)
 		);
 
@@ -1554,6 +2112,117 @@ final class Plugin {
 		);
 
 		$container->set(
+			'admin.test_chat',
+			static fn( Container $c ): Test_Chat => new Test_Chat(
+				$c->get( 'agent.turns' ),
+				$c->get( 'sessions' ),
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'admin.inbox',
+			static fn( Container $c ): Conversation_Inbox => new Conversation_Inbox(
+				$c->get( 'repo.conversations' ),
+				$c->get( 'repo.messages' ),
+				$c->get( 'audit' ),
+				$c->get( 'knowledge.saved_answers' ),
+				$c->get( 'repo.feedback' ),
+				$c->get( 'live_chat' ),
+				$c->get( 'channel.desk' )
+			)
+		);
+
+		$container->set(
+			'admin.guided_demo',
+			static fn( Container $c ): Guided_Demo => new Guided_Demo(
+				$c->get( 'settings' ),
+				new Storefront_Search( $c->get( 'search.tool' ), $c->get( 'settings' ) )
+			)
+		);
+
+		$container->set(
+			'admin.setup',
+			static fn( Container $c ): Setup_Wizard => new Setup_Wizard(
+				$c->get( 'settings' ),
+				$c->get( 'provider.factory' ),
+				$c->get( 'admin.guided_demo' )
+			)
+		);
+
+		$container->set(
+			'admin.analytics',
+			static fn( Container $c ): Analytics_Page => new Analytics_Page(
+				$c->get( 'analytics.service' ),
+				$c->get( 'settings' )
+			)
+		);
+
+		$container->set(
+			'admin.recovery',
+			static fn( Container $c ): Recovery_Page => new Recovery_Page(
+				$c->get( 'recovery.service' ),
+				$c->get( 'settings' )
+			)
+		);
+
+		$container->set(
+			'admin.stock_alerts',
+			static fn( Container $c ): Stock_Alerts_Page => new Stock_Alerts_Page(
+				$c->get( 'stock.service' ),
+				$c->get( 'settings' )
+			)
+		);
+
+		$container->set(
+			'admin.voice_image',
+			static fn( Container $c ): Voice_Image_Page => new Voice_Image_Page(
+				$c->get( 'settings' ),
+				$c->get( 'provider.factory' )
+			)
+		);
+
+		$container->set(
+			'admin.sales_agent',
+			static fn( Container $c ): Sales_Agent_Page => new Sales_Agent_Page(
+				$c->get( 'settings' ),
+				$c->get( 'sales.guided' )
+			)
+		);
+
+		$container->set(
+			'support.desk',
+			static fn( Container $c ): Support_Desk => new Support_Desk(
+				$c->get( 'settings' ),
+				$c->get( 'admin.status' ),
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'admin.support',
+			static fn( Container $c ): Support_Page => new Support_Page(
+				$c->get( 'settings' ),
+				$c->get( 'support.desk' )
+			)
+		);
+
+		$container->set(
+			'leads.book',
+			static fn( Container $c ): Lead_Book => new Lead_Book(
+				$c->get( 'sanitizer' )
+			)
+		);
+
+		$container->set(
+			'admin.leads',
+			static fn( Container $c ): Leads_Page => new Leads_Page(
+				$c->get( 'leads.book' ),
+				$c->get( 'settings' )
+			)
+		);
+
+		$container->set(
 			'admin.settings_page',
 			static fn( Container $c ): Settings_Page => new Settings_Page(
 				$c->get( 'settings' ),
@@ -1562,7 +2231,19 @@ final class Plugin {
 				$c->get( 'urls' ),
 				$c->get( 'audit' ),
 				$c->get( 'admin.status' ),
-				$c->get( 'admin.dashboard' )
+				$c->get( 'admin.dashboard' ),
+				$c->get( 'admin.inbox' ),
+				$c->get( 'admin.setup' ),
+				$c->get( 'admin.analytics' ),
+				$c->get( 'admin.recovery' ),
+				$c->get( 'admin.stock_alerts' ),
+				$c->get( 'admin.voice_image' ),
+				$c->get( 'admin.sales_agent' ),
+				$c->get( 'admin.support' ),
+				$c->get( 'admin.leads' ),
+				$c->get( 'channel.gateway' ),
+				$c->get( 'order.request_desk' ),
+				$c->get( 'admin.test_chat' )
 			)
 		);
 

@@ -10,6 +10,7 @@ namespace WoassistcartAi\Privacy;
 use WoassistcartAi\Data\Repository\Conversation_Repository;
 use WoassistcartAi\Data\Repository\Message_Repository;
 use WoassistcartAi\Data\Repository\Tool_Call_Repository;
+use WoassistcartAi\Leads\Lead_Book;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -45,6 +46,14 @@ final class Personal_Data_Exporter {
 	private Tool_Call_Repository $tool_calls;
 
 	/**
+	 * Leads.
+	 *
+	 * @since 1.0.10
+	 * @var Lead_Book|null
+	 */
+	private ?Lead_Book $leads;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 1.0.0
@@ -52,15 +61,18 @@ final class Personal_Data_Exporter {
 	 * @param Conversation_Repository $conversations Conversations.
 	 * @param Message_Repository      $messages      Messages.
 	 * @param Tool_Call_Repository    $tool_calls    Tool calls.
+	 * @param Lead_Book|null          $leads         Lead book.
 	 */
 	public function __construct(
 		Conversation_Repository $conversations,
 		Message_Repository $messages,
-		Tool_Call_Repository $tool_calls
+		Tool_Call_Repository $tool_calls,
+		?Lead_Book $leads = null
 	) {
 		$this->conversations = $conversations;
 		$this->messages      = $messages;
 		$this->tool_calls    = $tool_calls;
+		$this->leads         = $leads;
 	}
 
 	/**
@@ -107,7 +119,7 @@ final class Personal_Data_Exporter {
 				foreach ( $this->messages->get_recent( $id, 50 ) as $message ) {
 					$role = (string) ( $message['role'] ?? '' );
 
-					if ( ! in_array( $role, array( 'user', 'assistant' ), true ) ) {
+					if ( ! in_array( $role, array( 'user', 'assistant', 'agent' ), true ) ) {
 						continue;
 					}
 
@@ -145,6 +157,31 @@ final class Personal_Data_Exporter {
 			$done = count( $conversations ) < 5;
 		} else {
 			$done = true;
+		}
+
+		if ( $this->leads && 1 === $page ) {
+			foreach ( $this->leads->for_email( $email ) as $lead ) {
+				$data[] = array(
+					'group_id'          => 'woassistcart-ai-leads',
+					'group_label'       => __( 'WoAssistCart AI — Leads', 'woassistcart-ai' ),
+					'group_description' => __( 'Name and email saved from the shopping assistant.', 'woassistcart-ai' ),
+					'item_id'           => 'woassistcart-ai-lead-' . $lead['id'],
+					'data'              => array(
+						array(
+							'name'  => __( 'Name', 'woassistcart-ai' ),
+							'value' => $lead['name'],
+						),
+						array(
+							'name'  => __( 'Email', 'woassistcart-ai' ),
+							'value' => $lead['email'],
+						),
+						array(
+							'name'  => __( 'Marketing consent', 'woassistcart-ai' ),
+							'value' => $lead['consent'] ? __( 'Yes', 'woassistcart-ai' ) : __( 'No', 'woassistcart-ai' ),
+						),
+					),
+				);
+			}
 		}
 
 		return array(

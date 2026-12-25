@@ -46,6 +46,10 @@ final class Table_Names {
 		'usage_daily',
 		'audit',
 		'feedback',
+		'analytics',
+		'cart_recovery',
+		'stock_alerts',
+		'wishlist',
 	);
 
 	/**
@@ -145,6 +149,50 @@ final class Table_Names {
 	 */
 	public function feedback(): string {
 		return $this->name( 'feedback' );
+	}
+
+	/**
+	 * Returns the analytics events table name.
+	 *
+	 * @since 1.0.10
+	 *
+	 * @return string
+	 */
+	public function analytics(): string {
+		return $this->name( 'analytics' );
+	}
+
+	/**
+	 * Returns the cart recovery table name.
+	 *
+	 * @since 1.0.11
+	 *
+	 * @return string
+	 */
+	public function cart_recovery(): string {
+		return $this->name( 'cart_recovery' );
+	}
+
+	/**
+	 * Returns the stock alerts table name.
+	 *
+	 * @since 1.0.12
+	 *
+	 * @return string
+	 */
+	public function stock_alerts(): string {
+		return $this->name( 'stock_alerts' );
+	}
+
+	/**
+	 * Returns the wishlist table name.
+	 *
+	 * @since 1.0.23
+	 *
+	 * @return string
+	 */
+	public function wishlist(): string {
+		return $this->name( 'wishlist' );
 	}
 
 	/**

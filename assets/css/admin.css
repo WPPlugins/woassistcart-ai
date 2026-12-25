@@ -290,12 +290,27 @@
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
+	max-height: calc(100vh - 80px);
+	overflow-y: auto;
 	padding: 10px;
 	background: #fff;
 	border-radius: var(--woassistcart-ai-radius);
 	box-shadow: var(--woassistcart-ai-shadow);
 	position: sticky;
 	top: 50px;
+}
+
+.woassistcart-ai-sidebar-heading {
+	margin: 10px 8px 4px;
+	color: #888;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.woassistcart-ai-sidebar-heading:first-child {
+	margin-top: 4px;
 }
 
 .woassistcart-ai-sidebar-item {
@@ -490,6 +505,26 @@
 }
 
 /* Forms */
+
+.woassistcart-ai-page-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 0.5rem 1rem;
+	max-height: 240px;
+	overflow: auto;
+	padding: 0.75rem;
+	border: 1px solid #eee;
+	border-radius: 6px;
+	background: #fff;
+}
+
+.woassistcart-ai-page-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+	font-size: 13px;
+	line-height: 1.4;
+}
 
 .woassistcart-ai-field {
 	margin-bottom: 1.5rem;
@@ -1925,6 +1960,179 @@
 	box-shadow: none;
 }
 
+.woassistcart-ai-inbox-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	align-items: center;
+	margin: 0 0 1rem;
+}
+
+.woassistcart-ai-inbox-export {
+	margin: 0 0 0 auto;
+}
+
+.woassistcart-ai-inbox-filters a,
+.woassistcart-ai-inbox-pager a {
+	display: inline-block;
+	padding: 0.35rem 0.75rem;
+	border: 1px solid var(--woassistcart-ai-border);
+	border-radius: 999px;
+	color: var(--woassistcart-ai-text);
+	text-decoration: none;
+}
+
+.woassistcart-ai-inbox-filters a.is-active,
+.woassistcart-ai-inbox-pager a.is-active {
+	background: var(--woassistcart-ai-blue);
+	border-color: var(--woassistcart-ai-blue);
+	color: #fff;
+}
+
+.woassistcart-ai-inbox-table td a {
+	color: var(--woassistcart-ai-blue-dark);
+	text-decoration: none;
+}
+
+.woassistcart-ai-inbox-meta {
+	color: var(--woassistcart-ai-muted);
+}
+
+.woassistcart-ai-inbox-thread {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	margin: 1rem 0;
+}
+
+.woassistcart-ai-inbox-msg {
+	max-width: 42rem;
+	padding: 0.75rem 1rem;
+	border-radius: 10px;
+	background: #f4f6f8;
+}
+
+.woassistcart-ai-inbox-msg.is-user {
+	align-self: flex-end;
+	background: var(--woassistcart-ai-blue-soft);
+}
+
+.woassistcart-ai-inbox-msg.is-agent {
+	background: #eef6ff;
+}
+
+.woassistcart-ai-live-reply {
+	margin: 1rem 0;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--woassistcart-ai-border);
+	border-radius: 8px;
+}
+
+.woassistcart-ai-inbox-msg p {
+	margin: 0.35rem 0 0;
+	white-space: pre-wrap;
+}
+
+.woassistcart-ai-inbox-rating {
+	color: var(--woassistcart-ai-muted);
+	font-size: 0.85rem;
+}
+
+.woassistcart-ai-inbox-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+}
+
+.woassistcart-ai-inbox-action {
+	margin: 0;
+}
+
+.woassistcart-ai-inbox-action .button-link-delete {
+	padding: 0;
+}
+
+.woassistcart-ai-setup-banner {
+	margin: 0 0 1rem;
+	padding: 0.75rem 1rem;
+	border-radius: 8px;
+	background: var(--woassistcart-ai-blue-soft);
+}
+
+.woassistcart-ai-setup-steps {
+	margin: 0 0 1rem;
+	padding: 0;
+	list-style: none;
+}
+
+.woassistcart-ai-setup-step {
+	margin: 0 0 0.75rem;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--woassistcart-ai-border);
+	border-radius: 8px;
+}
+
+.woassistcart-ai-setup-step.is-ok {
+	border-color: #9ad0b0;
+	background: #f3fbf6;
+}
+
+.woassistcart-ai-setup-step p {
+	margin: 0.35rem 0 0;
+	color: var(--woassistcart-ai-muted);
+}
+
+.woassistcart-ai-setup-action {
+	display: inline-block;
+	margin: 0 0.5rem 0.5rem 0;
+}
+
+.woassistcart-ai-demo-list {
+	margin: 0 0 1rem;
+	padding: 0;
+	list-style: none;
+}
+
+.woassistcart-ai-demo-item {
+	margin: 0 0 0.75rem;
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--woassistcart-ai-border);
+	border-radius: 8px;
+}
+
+.woassistcart-ai-demo-group,
+.woassistcart-ai-demo-source,
+.woassistcart-ai-demo-note,
+.woassistcart-ai-demo-copy-status {
+	margin: 0.25rem 0 0;
+	color: var(--woassistcart-ai-muted);
+}
+
+.woassistcart-ai-demo-question {
+	margin: 0.35rem 0 0;
+	font-weight: 600;
+}
+
+.woassistcart-ai-demo-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	align-items: center;
+	margin-top: 0.65rem;
+}
+
+.woassistcart-ai-demo-result {
+	margin: 0 0 1rem;
+	padding: 0.75rem 1rem;
+	border-radius: 8px;
+	background: #f8f1f1;
+}
+
+.woassistcart-ai-demo-result.is-ok {
+	background: #f3fbf6;
+}
+
 .woassistcart-ai-analytics-meta {
 	margin: 0 0 1rem;
 }
@@ -2220,5 +2428,85 @@
 
 .woassistcart-ai-pro-button:active {
 	transform: translateY(0);
+}
+
+.woassistcart-ai-support-help ul {
+	margin: 0.4em 0 1.2em 1.2em;
+}
+
+.woassistcart-ai-support-report {
+	width: 100%;
+	max-width: 60em;
+	font-family: Consolas, Monaco, monospace;
+	font-size: 12px;
+	line-height: 1.45;
+	padding: 10px;
+	border: 1px solid var(--woassistcart-ai-border);
+	border-radius: var(--woassistcart-ai-radius);
+	background: #fafafa;
+}
+
+.woassistcart-ai-test-chat textarea.woassistcart-ai-input {
+	width: 100%;
+	max-width: 40em;
+	min-height: 5.5em;
+}
+
+.woassistcart-ai-test-chat-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.woassistcart-ai-test-chat-result {
+	margin-top: 12px;
+	padding: 12px;
+	border: 1px solid var(--woassistcart-ai-border);
+	border-radius: var(--woassistcart-ai-radius);
+	background: #fff;
+	max-width: 40em;
+}
+
+.woassistcart-ai-test-chat-result.is-error {
+	border-color: #b42318;
+}
+
+.woassistcart-ai-test-chat-text {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
+.woassistcart-ai-test-chat-products {
+	margin: 8px 0 0 1.2em;
+}
+
+.woassistcart-ai-health-list {
+	list-style: none;
+	margin: 0 0 12px;
+	padding: 0;
+	max-width: 40em;
+}
+
+.woassistcart-ai-health-item {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 10px 12px;
+	margin: 0 0 8px;
+	border: 1px solid var(--woassistcart-ai-border);
+	border-radius: var(--woassistcart-ai-radius);
+	background: #fff;
+}
+
+.woassistcart-ai-health-item.is-good {
+	border-color: #12b76a;
+}
+
+.woassistcart-ai-health-item.is-critical {
+	border-color: #b42318;
+}
+
+.woassistcart-ai-health-status {
+	min-height: 1.4em;
 }
 

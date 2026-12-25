@@ -115,18 +115,42 @@ final class Catalog_Query implements Catalog_Query_Interface {
 			$tax_query = $args['tax_query'];
 		}
 
+		$include = array();
+
 		if ( ! empty( $args['on_sale'] ) && function_exists( 'wc_get_product_ids_on_sale' ) ) {
 			$sale_ids = wc_get_product_ids_on_sale();
-			$sale_ids = array_values( array_filter( array_map( 'absint', is_array( $sale_ids ) ? $sale_ids : array() ) ) );
+			$include  = array_values( array_filter( array_map( 'absint', is_array( $sale_ids ) ? $sale_ids : array() ) ) );
 
-			if ( array() === $sale_ids ) {
+			if ( array() === $include ) {
+				return array(
+					'ids'   => array(),
+					'total' => 0,
+				);
+			}
+		}
+
+		if ( ! empty( $args['featured'] ) && function_exists( 'wc_get_featured_product_ids' ) ) {
+			$featured_ids = array_values( array_filter( array_map( 'absint', (array) wc_get_featured_product_ids() ) ) );
+
+			if ( array() === $featured_ids ) {
 				return array(
 					'ids'   => array(),
 					'total' => 0,
 				);
 			}
 
-			$wc_args['include'] = array_slice( $sale_ids, 0, 500 );
+			$include = array() === $include ? $featured_ids : array_values( array_intersect( $include, $featured_ids ) );
+
+			if ( array() === $include ) {
+				return array(
+					'ids'   => array(),
+					'total' => 0,
+				);
+			}
+		}
+
+		if ( array() !== $include ) {
+			$wc_args['include'] = array_slice( $include, 0, 500 );
 		}
 
 		$min_price = isset( $args['min_price'] ) && is_numeric( $args['min_price'] ) ? (float) $args['min_price'] : null;
@@ -261,12 +285,18 @@ final class Catalog_Query implements Catalog_Query_Interface {
 			return array();
 		}
 
-		$where = array();
-		$args  = array();
+		$args = array();
+		$sql  = "SELECT DISTINCT p.ID FROM {$wpdb->posts} p";
+
+		if ( isset( $wpdb->wc_product_meta_lookup ) && ( null !== $min_price || null !== $max_price || in_array( $stock_status, array( 'instock', 'outofstock', 'onbackorder' ), true ) ) ) {
+			$sql .= " LEFT JOIN {$wpdb->wc_product_meta_lookup} woassistcart_ai_word ON woassistcart_ai_word.product_id = p.ID";
+		}
+
+		$sql .= " WHERE p.post_type = 'product' AND p.post_status = 'publish'";
 
 		foreach ( array_keys( $clean ) as $token ) {
-			$like    = '%' . $wpdb->esc_like( $token ) . '%';
-			$where[] = "(p.post_title LIKE %s OR p.post_excerpt LIKE %s OR p.post_content LIKE %s OR EXISTS (
+			$like  = '%' . $wpdb->esc_like( $token ) . '%';
+			$sql  .= " AND (p.post_title LIKE %s OR p.post_excerpt LIKE %s OR p.post_content LIKE %s OR EXISTS (
 				SELECT 1 FROM {$wpdb->term_relationships} tr
 				INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
 				INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id
@@ -277,24 +307,22 @@ final class Catalog_Query implements Catalog_Query_Interface {
 			array_push( $args, $like, $like, $like, $like, $like );
 		}
 
-		$join  = '';
-		$extra = '';
-
 		if ( isset( $wpdb->wc_product_meta_lookup ) && ( null !== $min_price || null !== $max_price || in_array( $stock_status, array( 'instock', 'outofstock', 'onbackorder' ), true ) ) ) {
-			$join = " LEFT JOIN {$wpdb->wc_product_meta_lookup} woassistcart_ai_word ON woassistcart_ai_word.product_id = p.ID ";
-
 			if ( null !== $min_price ) {
-				$extra .= $wpdb->prepare( ' AND woassistcart_ai_word.max_price >= %f ', $min_price );
+				$sql   .= ' AND woassistcart_ai_word.max_price >= %f';
+				$args[] = $min_price;
 			}
 
 			if ( null !== $max_price ) {
-				$extra .= $wpdb->prepare( ' AND woassistcart_ai_word.min_price <= %f ', $max_price );
+				$sql   .= ' AND woassistcart_ai_word.min_price <= %f';
+				$args[] = $max_price;
 			}
 
 			if ( 'instock' === $stock_status ) {
-				$extra .= " AND (woassistcart_ai_word.stock_status = 'instock' OR woassistcart_ai_word.stock_status IS NULL OR woassistcart_ai_word.stock_status = '') ";
+				$sql .= " AND (woassistcart_ai_word.stock_status = 'instock' OR woassistcart_ai_word.stock_status IS NULL OR woassistcart_ai_word.stock_status = '')";
 			} elseif ( in_array( $stock_status, array( 'outofstock', 'onbackorder' ), true ) ) {
-				$extra .= $wpdb->prepare( ' AND woassistcart_ai_word.stock_status = %s ', $stock_status );
+				$sql   .= ' AND woassistcart_ai_word.stock_status = %s';
+				$args[] = $stock_status;
 			}
 		}
 
@@ -303,10 +331,7 @@ final class Catalog_Query implements Catalog_Query_Interface {
 		$args[]     = $title_like;
 		$args[]     = max( 1, $limit );
 
-		$sql = "SELECT DISTINCT p.ID FROM {$wpdb->posts} p {$join}
-			WHERE p.post_type = 'product' AND p.post_status = 'publish'
-			AND " . implode( ' AND ', $where ) . $extra . "
-			AND p.ID NOT IN (
+		$sql .= " AND p.ID NOT IN (
 				SELECT tr.object_id FROM {$wpdb->term_relationships} tr
 				INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
 				INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id
@@ -315,13 +340,14 @@ final class Catalog_Query implements Catalog_Query_Interface {
 			ORDER BY CASE WHEN p.post_title LIKE %s THEN 0 ELSE 1 END, p.post_title ASC
 			LIMIT %d";
 
-		$prepared = call_user_func_array( array( $wpdb, 'prepare' ), array_merge( array( $sql ), $args ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $sql is assembled only from $wpdb table names, literal SQL, and placeholders; values go in $args.
+		$prepared = $wpdb->prepare( $sql, $args );
 
 		if ( ! is_string( $prepared ) || '' === $prepared ) {
 			return array();
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Prepared above. Live LIKE search of core product tables; fulltext skips short words, and stock, price, and visibility must stay current.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $prepared is $wpdb->prepare() output. The sniff cannot follow dynamic LIKE SQL assembled from placeholders. Live search of core product tables; fulltext skips short words, and stock, price, and visibility must stay current.
 		$ids = $wpdb->get_col( $prepared );
 
 		return array_values( array_filter( array_map( 'absint', is_array( $ids ) ? $ids : array() ) ) );

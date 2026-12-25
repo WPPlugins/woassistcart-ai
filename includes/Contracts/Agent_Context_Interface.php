@@ -111,6 +111,15 @@ interface Agent_Context_Interface {
 	public function get_response_language(): string;
 
 	/**
+	 * Product the shopper is viewing, or 0.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @return int
+	 */
+	public function get_viewing_product_id(): int;
+
+	/**
 	 * Records a tool result as grounding evidence for this turn.
 	 *
 	 * @since 0.3.0

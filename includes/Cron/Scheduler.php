@@ -48,15 +48,36 @@ final class Scheduler {
 	public const EVENT_EMBED_QUEUE = 'woassistcart_ai_embed_queue';
 
 	/**
-	 * Clears a leftover cart-recovery hook from older installs.
-	 *
-	 * This free package does not send recovery email. The name is kept only
-	 * so uninstall can remove a schedule created by a previous build.
+	 * Sends due abandoned-cart recovery emails.
 	 *
 	 * @since 0.12.0
 	 * @var string
 	 */
 	public const EVENT_CART_RECOVERY = 'woassistcart_ai_cart_recovery';
+
+	/**
+	 * Sends due back-in-stock alert emails.
+	 *
+	 * @since 1.0.12
+	 * @var string
+	 */
+	public const EVENT_STOCK_ALERTS = 'woassistcart_ai_stock_alerts';
+
+	/**
+	 * Sends due wishlist price-drop emails.
+	 *
+	 * @since 1.0.23
+	 * @var string
+	 */
+	public const EVENT_WISHLIST = 'woassistcart_ai_wishlist';
+
+	/**
+	 * Fifteen-minute recurrence used by cart recovery.
+	 *
+	 * @since 1.0.11
+	 * @var string
+	 */
+	public const INTERVAL_FIFTEEN = 'woassistcart_ai_fifteen_minutes';
 
 	/**
 	 * Returns every event name the plugin owns, including those whose handlers
@@ -72,6 +93,8 @@ final class Scheduler {
 			self::EVENT_USAGE_ROLLUP,
 			self::EVENT_EMBED_QUEUE,
 			self::EVENT_CART_RECOVERY,
+			self::EVENT_STOCK_ALERTS,
+			self::EVENT_WISHLIST,
 		);
 	}
 
@@ -84,7 +107,10 @@ final class Scheduler {
 	 */
 	public static function active_events(): array {
 		return array(
-			self::EVENT_DAILY_CLEANUP => 'daily',
+			self::EVENT_DAILY_CLEANUP  => 'daily',
+			self::EVENT_CART_RECOVERY  => self::INTERVAL_FIFTEEN,
+			self::EVENT_STOCK_ALERTS   => self::INTERVAL_FIFTEEN,
+			self::EVENT_WISHLIST       => self::INTERVAL_FIFTEEN,
 		);
 	}
 
@@ -101,7 +127,7 @@ final class Scheduler {
 	}
 
 	/**
-	 * Kept so older schedules can be cleared. This build adds no custom interval.
+	 * Adds the fifteen-minute recovery interval.
 	 *
 	 * @since 0.12.0
 	 *
@@ -109,6 +135,11 @@ final class Scheduler {
 	 * @return array<string,array<string,mixed>>
 	 */
 	public function schedules( array $schedules ): array {
+		$schedules[ self::INTERVAL_FIFTEEN ] = array(
+			'interval' => 15 * MINUTE_IN_SECONDS,
+			'display'  => __( 'Every 15 minutes', 'woassistcart-ai' ),
+		);
+
 		return $schedules;
 	}
 
@@ -120,7 +151,6 @@ final class Scheduler {
 	 * @return void
 	 */
 	public function schedule(): void {
-		wp_clear_scheduled_hook( self::EVENT_CART_RECOVERY );
 		wp_clear_scheduled_hook( self::EVENT_EMBED_QUEUE );
 
 		foreach ( self::active_events() as $event => $recurrence ) {

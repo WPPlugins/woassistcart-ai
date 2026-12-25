@@ -21,13 +21,13 @@ use WoassistcartAi\Tools\Tool_Result;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * `GET /woassistcart-ai/v1/cart`, `POST /woassistcart-ai/v1/cart/add`, `/update`, and `/remove`.
+ * `GET /woassistcart-ai/v1/cart`, `POST /woassistcart-ai/v1/cart/add`, `/update`, `/remove`, `/coupon`, and `/coupon/remove`.
  *
- * Add stages a confirmation through the same broker as the AI path. Quantity
- * and remove from the in-chat cart write the shopper's WooCommerce session
- * directly through {@see Cart_Service_Interface}, and only after the
- * per-session cart proof matches that session. The client cannot set a
- * price. Extra body fields are ignored.
+ * Add stages a confirmation through the same broker as the AI path. Quantity,
+ * remove, and shopper-typed coupons from the in-chat cart write the shopper's
+ * WooCommerce session directly through {@see Cart_Service_Interface}, and only
+ * after the per-session cart proof matches that session. The client cannot set
+ * a price. Extra body fields are ignored.
  *
  * @since 0.9.0
  */
@@ -217,6 +217,36 @@ final class Cart_Controller extends Abstract_Controller {
 				),
 			)
 		);
+
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/coupon',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'apply_coupon' ),
+					'permission_callback' => array( $this->permissions, 'check_cart_session_mutate' ),
+					'args'                => array(
+						'code' => $this->coupon_code_arg(),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace,
+			'/' . $this->rest_base . '/coupon/remove',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'remove_coupon' ),
+					'permission_callback' => array( $this->permissions, 'check_cart_session_mutate' ),
+					'args'                => array(
+						'code' => $this->coupon_code_arg(),
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -297,6 +327,58 @@ final class Cart_Controller extends Abstract_Controller {
 		return $this->handle(
 			function () use ( $request ) {
 				return $this->delete_line( $request, (string) $request->get_param( 'cart_item_key' ) );
+			}
+		);
+	}
+
+	/**
+	 * Applies a shopper-typed coupon to the WooCommerce session cart.
+	 *
+	 * @since 1.0.36
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function apply_coupon( $request ) {
+		return $this->handle(
+			function () use ( $request ) {
+				$this->assert_coupons_available();
+
+				$actor = $this->permissions->actors()->from_request( $request );
+				$cart  = $this->cart->apply_coupon( (string) $request->get_param( 'code' ) )->to_array();
+
+				return $this->with_rate_limit_headers(
+					$this->cart_payload( $cart ),
+					$actor,
+					$this->permissions->limiter(),
+					'mutate'
+				);
+			}
+		);
+	}
+
+	/**
+	 * Removes an applied coupon from the WooCommerce session cart.
+	 *
+	 * @since 1.0.36
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function remove_coupon( $request ) {
+		return $this->handle(
+			function () use ( $request ) {
+				$this->assert_coupons_available();
+
+				$actor = $this->permissions->actors()->from_request( $request );
+				$cart  = $this->cart->remove_coupon( (string) $request->get_param( 'code' ) )->to_array();
+
+				return $this->with_rate_limit_headers(
+					$this->cart_payload( $cart ),
+					$actor,
+					$this->permissions->limiter(),
+					'mutate'
+				);
 			}
 		);
 	}
@@ -466,6 +548,46 @@ final class Cart_Controller extends Abstract_Controller {
 		$this->permissions->cart_proof()->stamp( $response );
 
 		return $response;
+	}
+
+	/**
+	 * Refuses coupon writes when the tool or WooCommerce coupons are off.
+	 *
+	 * @since 1.0.36
+	 *
+	 * @return void
+	 */
+	private function assert_coupons_available(): void {
+		$coupons_on = ! function_exists( 'wc_coupons_enabled' ) || wc_coupons_enabled();
+
+		if ( $this->settings->is_tool_enabled( 'apply_coupon' ) && $coupons_on ) {
+			return;
+		}
+
+		// Reason code + plain-text REST message; HTML escaping belongs at render boundaries.
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new Cart_Exception(
+			Cart_Exception::UNAVAILABLE,
+			'Cart coupons are disabled.',
+			__( 'Coupons are not available.', 'woassistcart-ai' )
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	}
+
+	/**
+	 * Shopper-typed coupon code argument.
+	 *
+	 * @since 1.0.36
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function coupon_code_arg(): array {
+		return array(
+			'description'       => __( 'Existing WooCommerce coupon code typed by the shopper.', 'woassistcart-ai' ),
+			'type'              => 'string',
+			'required'          => true,
+			'sanitize_callback' => 'sanitize_text_field',
+		);
 	}
 
 	/**

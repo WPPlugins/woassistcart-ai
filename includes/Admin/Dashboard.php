@@ -7,6 +7,7 @@
 
 namespace WoassistcartAi\Admin;
 
+use WoassistcartAi\Analytics\Analytics_Service;
 use WoassistcartAi\Data\Repository\Conversation_Repository;
 use WoassistcartAi\Data\Repository\Tool_Call_Repository;
 use WoassistcartAi\Data\Repository\Usage_Repository;
@@ -73,6 +74,14 @@ final class Dashboard {
 	private Tool_Call_Repository $tool_calls;
 
 	/**
+	 * Analytics service.
+	 *
+	 * @since 1.0.10
+	 * @var Analytics_Service|null
+	 */
+	private ?Analytics_Service $analytics;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.6.1
@@ -82,7 +91,8 @@ final class Dashboard {
 	 * @param Table_Names             $tables           Tables.
 	 * @param Usage_Repository        $usage            Usage.
 	 * @param Conversation_Repository $conversations    Conversations.
-	 * @param Tool_Call_Repository    $tool_calls    Tool calls.
+	 * @param Tool_Call_Repository    $tool_calls       Tool calls.
+	 * @param Analytics_Service|null  $analytics        Analytics.
 	 */
 	public function __construct(
 		Settings $settings,
@@ -90,7 +100,8 @@ final class Dashboard {
 		Table_Names $tables,
 		Usage_Repository $usage,
 		Conversation_Repository $conversations,
-		Tool_Call_Repository $tool_calls
+		Tool_Call_Repository $tool_calls,
+		?Analytics_Service $analytics = null
 	) {
 		$this->settings      = $settings;
 		$this->providers     = $providers;
@@ -98,6 +109,7 @@ final class Dashboard {
 		$this->usage         = $usage;
 		$this->conversations = $conversations;
 		$this->tool_calls    = $tool_calls;
+		$this->analytics     = $analytics;
 	}
 
 	/**
@@ -157,6 +169,14 @@ final class Dashboard {
 		$orders = (int) ( $tools['get_order'] ?? 0 )
 			+ (int) ( $tools['list_my_orders'] ?? 0 )
 			+ (int) ( $tools['verify_guest_order'] ?? 0 );
+
+		if ( $this->analytics && $this->analytics->is_enabled() ) {
+			$life   = $this->analytics->lifetime_counts();
+			$search = max( $search, (int) ( $life[ Analytics_Service::EVENT_SEARCH ] ?? 0 ) );
+			$recs   = max( $recs, (int) ( $life[ Analytics_Service::EVENT_RECOMMEND ] ?? 0 ) );
+			$cart   = max( $cart, (int) ( $life[ Analytics_Service::EVENT_CART ] ?? 0 ) );
+			$orders = max( $orders, (int) ( $life[ Analytics_Service::EVENT_ORDER ] ?? 0 ) );
+		}
 
 		return array(
 			array(
@@ -266,6 +286,9 @@ final class Dashboard {
 				'remove_from_cart',
 				'clear_cart',
 				'get_cart',
+				'get_order',
+				'list_my_orders',
+				'verify_guest_order',
 			)
 		);
 	}

@@ -1,0 +1,341 @@
+.woassistcart-ai-live-dock {
+	position: fixed;
+	right: 22px;
+	bottom: 22px;
+	z-index: 100000;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.woassistcart-ai-live-dock__btn {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: visible;
+	width: 56px;
+	height: 56px;
+	border: 0;
+	border-radius: 50%;
+	background: #0073ee;
+	color: #fff;
+	box-shadow: 0 10px 24px rgba(0, 115, 238, 0.28);
+	cursor: pointer;
+}
+
+.woassistcart-ai-live-dock__btn svg {
+	width: 26px;
+	height: 26px;
+	fill: currentColor;
+}
+
+.woassistcart-ai-live-dock__badge {
+	position: absolute;
+	top: -4px;
+	right: -4px;
+	z-index: 2;
+	box-sizing: border-box;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 6px;
+	border: 2px solid #fff;
+	border-radius: 12px;
+	background: #d63638;
+	color: #fff;
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 20px;
+	text-align: center;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.woassistcart-ai-live-dock__panel {
+	position: absolute;
+	right: 0;
+	bottom: 68px;
+	display: flex;
+	flex-direction: column;
+	width: min(360px, calc(100vw - 32px));
+	height: min(460px, calc(100vh - 120px));
+	overflow: hidden;
+	border: 1px solid #dcdcde;
+	border-radius: 14px;
+	background: #fff;
+	box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
+}
+
+.woassistcart-ai-live-dock [hidden] {
+	display: none !important;
+}
+
+.woassistcart-ai-live-dock__head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 12px 14px;
+	border-bottom: 1px solid #e6e8eb;
+	background: #fff;
+}
+
+.woassistcart-ai-live-dock__title {
+	flex: 1;
+	margin: 0;
+	font-size: 14px;
+	font-weight: 650;
+}
+
+.woassistcart-ai-live-dock__back,
+.woassistcart-ai-live-dock__close {
+	border: 0;
+	background: transparent;
+	color: #1d2327;
+	cursor: pointer;
+	font-size: 13px;
+}
+
+.woassistcart-ai-live-dock__list,
+.woassistcart-ai-live-dock__log {
+	flex: 1;
+	overflow: auto;
+	padding: 10px;
+}
+
+.woassistcart-ai-live-dock__list,
+.woassistcart-ai-live-dock__log {
+	background: #f4f6f8;
+}
+
+.woassistcart-ai-live-dock__thread {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0 0 8px;
+	padding: 10px;
+	border: 1px solid #e6e8eb;
+	border-radius: 12px;
+	background: #fff;
+	box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.woassistcart-ai-live-dock__thread:hover,
+.woassistcart-ai-live-dock__thread:focus {
+	border-color: #c5d7f2;
+	background: #f8fbff;
+}
+
+.woassistcart-ai-live-dock__thread--unread {
+	border-color: #d5e4fb;
+	background: #f7fbff;
+}
+
+.woassistcart-ai-live-dock__thread-avatar {
+	position: relative;
+	flex: 0 0 auto;
+}
+
+.woassistcart-ai-live-dock__thread-copy {
+	flex: 1;
+	min-width: 0;
+}
+
+.woassistcart-ai-live-dock__thread-copy strong,
+.woassistcart-ai-live-dock__thread-copy span {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.woassistcart-ai-live-dock__thread-copy strong {
+	color: #1d2327;
+	font-size: 13px;
+	font-weight: 650;
+}
+
+.woassistcart-ai-live-dock__thread-copy span {
+	margin-top: 3px;
+	color: #646970;
+	font-size: 12px;
+}
+
+.woassistcart-ai-live-dock__thread-side {
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 6px;
+}
+
+.woassistcart-ai-live-dock__unread {
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 9px;
+	background: #d63638;
+	color: #fff;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 18px;
+	text-align: center;
+}
+
+.woassistcart-ai-live-dock__presence {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 650;
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
+.woassistcart-ai-live-dock__presence--online {
+	background: #e7f6ec;
+	color: #0f7a32;
+}
+
+.woassistcart-ai-live-dock__presence--offline {
+	background: #eef0f2;
+	color: #646970;
+}
+
+.woassistcart-ai-live-dock__dot {
+	position: absolute;
+	right: -1px;
+	bottom: -1px;
+	width: 9px;
+	height: 9px;
+	border: 2px solid #fff;
+	border-radius: 50%;
+}
+
+.woassistcart-ai-live-dock__dot--online {
+	background: #1f9d4b;
+}
+
+.woassistcart-ai-live-dock__dot--offline {
+	background: #a7aaad;
+}
+
+.woassistcart-ai-live-dock__head-presence {
+	flex: 0 0 auto;
+}
+
+.woassistcart-ai-live-dock__row {
+	display: flex;
+	align-items: flex-end;
+	gap: 8px;
+	margin: 0 0 12px;
+}
+
+.woassistcart-ai-live-dock__row--agent {
+	flex-direction: row-reverse;
+}
+
+.woassistcart-ai-live-dock__avatar {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+}
+
+.woassistcart-ai-live-dock__avatar svg {
+	width: 15px;
+	height: 15px;
+	fill: currentColor;
+}
+
+.woassistcart-ai-live-dock__avatar--user {
+	background: #e4e7eb;
+	color: #3c434a;
+}
+
+.woassistcart-ai-live-dock__avatar--agent {
+	background: #0073ee;
+	color: #fff;
+}
+
+.woassistcart-ai-live-dock__bubble-wrap {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	max-width: 82%;
+	min-width: 0;
+}
+
+.woassistcart-ai-live-dock__row--agent .woassistcart-ai-live-dock__bubble-wrap {
+	align-items: flex-end;
+}
+
+.woassistcart-ai-live-dock__who {
+	margin: 0 2px 3px;
+	color: #646970;
+	font-size: 11px;
+	font-weight: 650;
+}
+
+.woassistcart-ai-live-dock__msg {
+	display: inline-block;
+	width: fit-content;
+	max-width: 100%;
+	margin: 0;
+	padding: 8px 10px;
+	border-radius: 14px;
+	font-size: 13px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.woassistcart-ai-live-dock__msg--user {
+	border-bottom-left-radius: 4px;
+	background: #fff;
+	color: #1d2327;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.woassistcart-ai-live-dock__msg--agent {
+	border-bottom-right-radius: 4px;
+	background: #0073ee;
+	color: #fff;
+}
+
+.woassistcart-ai-live-dock__form {
+	display: flex;
+	align-items: flex-end;
+	gap: 8px;
+	padding: 10px;
+	border-top: 1px solid #dcdcde;
+	background: #fff;
+}
+
+.woassistcart-ai-live-dock__form textarea {
+	flex: 1;
+	min-height: 40px;
+	padding: 8px 10px;
+	border: 1px solid #8c8f94;
+	border-radius: 10px;
+	background: #fff;
+	resize: none;
+	box-shadow: none;
+}
+
+.woassistcart-ai-live-dock__form textarea:focus {
+	border-color: #0073ee;
+	outline: none;
+	box-shadow: 0 0 0 2px rgba(0, 115, 238, 0.18);
+}
+
+.woassistcart-ai-live-dock__empty {
+	margin: 18px 8px;
+	color: #646970;
+	font-size: 13px;
+}

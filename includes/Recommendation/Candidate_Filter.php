@@ -7,6 +7,7 @@
 
 namespace WoassistcartAi\Recommendation;
 
+use WoassistcartAi\Agent\Guardrail\Competitor_Blocklist;
 use WoassistcartAi\DTO\Product_DTO;
 use WoassistcartAi\DTO\Requirement_Set;
 
@@ -18,6 +19,25 @@ defined( 'ABSPATH' ) || exit;
  * @since 0.4.0
  */
 final class Candidate_Filter {
+
+	/**
+	 * Competitor blocklist.
+	 *
+	 * @since 1.0.13
+	 * @var Competitor_Blocklist|null
+	 */
+	private ?Competitor_Blocklist $blocklist;
+
+	/**
+	 * Constructor.
+	 *
+	 * @since 1.0.13
+	 *
+	 * @param Competitor_Blocklist|null $blocklist Competitor blocklist.
+	 */
+	public function __construct( ?Competitor_Blocklist $blocklist = null ) {
+		$this->blocklist = $blocklist;
+	}
 
 	/**
 	 * Whether a product satisfies hard requirements.
@@ -34,6 +54,10 @@ final class Candidate_Filter {
 		}
 
 		if ( in_array( $product->id, $requirements->exclude_ids, true ) ) {
+			return false;
+		}
+
+		if ( $this->blocklist && $this->blocklist->product_blocked( $product ) ) {
 			return false;
 		}
 

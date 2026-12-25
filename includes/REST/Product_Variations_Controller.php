@@ -161,7 +161,7 @@ final class Product_Variations_Controller extends Abstract_Controller {
 						array(
 							'product_id' => $parent_id,
 							'variations' => $variations,
-							'attributes' => $this->attribute_options( $listed['variations'] ),
+							'attributes' => $this->attribute_options( $listed['variations'], $parent_id ),
 							'unresolved' => array_map(
 								fn( string $label ): string => $this->sanitizer->sanitize( $label, 80 ),
 								$listed['unresolved']
@@ -183,9 +183,10 @@ final class Product_Variations_Controller extends Abstract_Controller {
 	 * @since 0.9.0
 	 *
 	 * @param Variation_DTO[] $variations Variations.
+	 * @param int             $parent_id  Parent product ID.
 	 * @return array<int,array{slug:string,label:string,options:string[]}>
 	 */
-	private function attribute_options( array $variations ): array {
+	private function attribute_options( array $variations, int $parent_id ): array {
 		$grouped = array();
 
 		foreach ( $variations as $variation ) {
@@ -204,6 +205,34 @@ final class Product_Variations_Controller extends Abstract_Controller {
 
 				if ( '' !== $value && ! in_array( $value, $grouped[ $slug ], true ) ) {
 					$grouped[ $slug ][] = $value;
+				}
+			}
+		}
+
+		$parent = function_exists( 'wc_get_product' ) ? wc_get_product( $parent_id ) : null;
+
+		if ( $parent instanceof \WC_Product_Variable ) {
+			foreach ( $parent->get_variation_attributes() as $attribute_name => $options ) {
+				$slug = sanitize_key( (string) $attribute_name );
+
+				if ( '' === $slug || ! is_array( $options ) ) {
+					continue;
+				}
+
+				if ( ! isset( $grouped[ $slug ] ) ) {
+					$grouped[ $slug ] = array();
+				}
+
+				if ( array() !== $grouped[ $slug ] ) {
+					continue;
+				}
+
+				foreach ( $options as $option ) {
+					$option = $this->sanitizer->sanitize( (string) $option, 80 );
+
+					if ( '' !== $option && ! in_array( $option, $grouped[ $slug ], true ) ) {
+						$grouped[ $slug ][] = $option;
+					}
 				}
 			}
 		}

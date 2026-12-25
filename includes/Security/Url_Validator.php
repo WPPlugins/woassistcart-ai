@@ -8,6 +8,7 @@
 namespace WoassistcartAi\Security;
 
 use WoassistcartAi\Exceptions\Configuration_Exception;
+use WoassistcartAi\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -34,7 +35,30 @@ final class Url_Validator {
 	private const DEFAULT_ALLOWED_HOSTS = array(
 		'api.openai.com',
 		'generativelanguage.googleapis.com',
+		'api.anthropic.com',
+		'openrouter.ai',
+		'api.telegram.org',
+		'graph.facebook.com',
 	);
+
+	/**
+	 * Settings, used to allow the merchant's OpenAI-compatible host.
+	 *
+	 * @since 1.0.15
+	 * @var Settings|null
+	 */
+	private ?Settings $settings;
+
+	/**
+	 * Constructor.
+	 *
+	 * @since 1.0.15
+	 *
+	 * @param Settings|null $settings Plugin settings.
+	 */
+	public function __construct( ?Settings $settings = null ) {
+		$this->settings = $settings;
+	}
 
 	/**
 	 * Returns the allowed provider hosts.
@@ -76,12 +100,13 @@ final class Url_Validator {
 	 *
 	 * @since 0.2.0
 	 *
-	 * @param string $url         Absolute URL.
-	 * @param bool   $allow_local Whether the configured provider is an opted-in local endpoint.
+	 * @param string $url               Absolute URL.
+	 * @param bool   $allow_local       Whether the configured provider is an opted-in local endpoint.
+	 * @param bool   $allow_custom_host Whether a public HTTPS host may be used for an OpenAI-compatible endpoint.
 	 * @return string The URL, unchanged, when it is acceptable.
 	 * @throws Configuration_Exception When the URL must not be requested.
 	 */
-	public function validate( string $url, bool $allow_local = false ): string {
+	public function validate( string $url, bool $allow_local = false, bool $allow_custom_host = false ): string {
 		$url = trim( $url );
 
 		if ( '' === $url ) {
@@ -127,6 +152,10 @@ final class Url_Validator {
 			return $url;
 		}
 
+		if ( $allow_custom_host || $this->compatible_host_allowed( $host ) ) {
+			return $url;
+		}
+
 		if ( ! in_array( $host, $this->get_allowed_hosts(), true ) ) {
 			throw new Configuration_Exception(
 				sprintf( 'Provider host "%s" is not in the allow-list.', esc_html( $host ) )
@@ -134,6 +163,33 @@ final class Url_Validator {
 		}
 
 		return $url;
+	}
+
+	/**
+	 * Whether the saved OpenAI-compatible base URL may call this host.
+	 *
+	 * @since 1.0.15
+	 *
+	 * @param string $host Request host.
+	 * @return bool
+	 */
+	private function compatible_host_allowed( string $host ): bool {
+		if ( ! $this->settings instanceof Settings ) {
+			return false;
+		}
+
+		$providers = $this->settings->providers();
+		$primary   = isset( $providers['primary'] ) ? sanitize_key( (string) $providers['primary'] ) : '';
+		$fallback  = isset( $providers['fallback'] ) ? sanitize_key( (string) $providers['fallback'] ) : '';
+
+		if ( 'openai_compatible' !== $primary && 'openai_compatible' !== $fallback ) {
+			return false;
+		}
+
+		$base = isset( $providers['base_url'] ) ? (string) $providers['base_url'] : '';
+		$saved = strtolower( trim( (string) wp_parse_url( $base, PHP_URL_HOST ), '.' ) );
+
+		return '' !== $saved && $saved === $host;
 	}
 
 	/**

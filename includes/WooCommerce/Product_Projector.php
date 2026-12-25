@@ -111,7 +111,8 @@ final class Product_Projector {
 			$this->image_url( $product ),
 			(string) $product->get_sku(),
 			$product->is_on_sale(),
-			$product->is_purchasable()
+			$product->is_purchasable(),
+			$product->is_featured()
 		);
 	}
 

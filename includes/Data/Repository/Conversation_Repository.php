@@ -118,6 +118,37 @@ final class Conversation_Repository extends Abstract_Repository implements Conve
 	}
 
 	/**
+	 * Finds the latest active conversation for a guest hash and channel.
+	 *
+	 * @since 1.0.20
+	 *
+	 * @param string $guest_hash Salted guest hash.
+	 * @param string $channel    Channel ID.
+	 * @return Conversation|null
+	 */
+	public function find_active_for_guest( string $guest_hash, string $channel ): ?Conversation {
+		if ( '' === $guest_hash ) {
+			return null;
+		}
+
+		$db = $this->db();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+		$row = $db->get_row(
+			$db->prepare(
+				'SELECT * FROM %i WHERE guest_hash = %s AND channel = %s AND status = %s ORDER BY last_activity_at DESC LIMIT 1',
+				$this->table(),
+				$guest_hash,
+				sanitize_key( $channel ),
+				Conversation::STATUS_ACTIVE
+			),
+			ARRAY_A
+		);
+
+		return is_array( $row ) ? Conversation::from_row( $row ) : null;
+	}
+
+	/**
 	 * Finds a conversation belonging to the given actor.
 	 *
 	 * A missing conversation and someone else's conversation both return null,
@@ -304,7 +335,11 @@ final class Conversation_Repository extends Abstract_Repository implements Conve
 
 		$db = $this->db();
 
-		foreach ( array( $this->tables->messages(), $this->tables->tool_calls(), $this->tables->feedback() ) as $table ) {
+		foreach ( array( $this->tables->messages(), $this->tables->tool_calls(), $this->tables->feedback(), $this->tables->analytics() ) as $table ) {
+			if ( ! $this->tables->exists( $table ) ) {
+				continue;
+			}
+
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
 			$db->delete( $table, array( 'conversation_id' => $conversation->id ), array( '%d' ) );
 		}
@@ -433,7 +468,7 @@ final class Conversation_Repository extends Abstract_Repository implements Conve
 
 		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 
-		foreach ( array( $this->tables->messages(), $this->tables->tool_calls(), $this->tables->feedback(), $this->tables->intents() ) as $table ) {
+		foreach ( array( $this->tables->messages(), $this->tables->tool_calls(), $this->tables->feedback(), $this->tables->intents(), $this->tables->analytics() ) as $table ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Placeholders are generated from a count of integers.
 			$db->query(
 				$db->prepare(
@@ -500,6 +535,173 @@ final class Conversation_Repository extends Abstract_Repository implements Conve
 		}
 
 		return false;
+	}
+
+	/**
+	 * Lists conversations for the admin inbox.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param int  $page         1-based page.
+	 * @param int  $per_page     Rows per page.
+	 * @param bool $needs_review Only conversations flagged for review.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function list_admin( int $page = 1, int $per_page = 20, bool $needs_review = false, bool $live = false ): array {
+		$page     = max( 1, $page );
+		$per_page = max( 1, min( 50, $per_page ) );
+		$offset   = ( $page - 1 ) * $per_page;
+		$db       = $this->db();
+
+		if ( $live ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+			$rows = $db->get_results(
+				$db->prepare(
+					'SELECT id, uuid, user_id, status, channel, turn_count, started_at, last_activity_at, meta_json FROM %i WHERE status <> %s AND channel <> %s AND turn_count > 0 AND ( meta_json LIKE %s OR meta_json LIKE %s ) ORDER BY last_activity_at DESC LIMIT %d OFFSET %d',
+					$this->table(),
+					Conversation::STATUS_ERASED,
+					'admin_test',
+					'%"live_chat":"waiting"%',
+					'%"live_chat":"active"%',
+					$per_page,
+					$offset
+				),
+				ARRAY_A
+			);
+
+			return is_array( $rows ) ? $rows : array();
+		}
+
+		if ( $needs_review ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+			$rows = $db->get_results(
+				$db->prepare(
+					'SELECT id, uuid, user_id, status, channel, turn_count, started_at, last_activity_at, meta_json FROM %i WHERE status <> %s AND channel <> %s AND turn_count > 0 AND ( meta_json LIKE %s OR ( meta_json LIKE %s AND meta_json NOT LIKE %s ) ) ORDER BY last_activity_at DESC LIMIT %d OFFSET %d',
+					$this->table(),
+					Conversation::STATUS_ERASED,
+					'admin_test',
+					'%"needs_review":true%',
+					'%"handoff_at":%',
+					'%"needs_review":false%',
+					$per_page,
+					$offset
+				),
+				ARRAY_A
+			);
+		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+			$rows = $db->get_results(
+				$db->prepare(
+					'SELECT id, uuid, user_id, status, channel, turn_count, started_at, last_activity_at, meta_json FROM %i WHERE status <> %s AND channel <> %s AND turn_count > 0 ORDER BY last_activity_at DESC LIMIT %d OFFSET %d',
+					$this->table(),
+					Conversation::STATUS_ERASED,
+					'admin_test',
+					$per_page,
+					$offset
+				),
+				ARRAY_A
+			);
+		}
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Lists conversations for a CSV export, newest first.
+	 *
+	 * @since 1.0.11
+	 *
+	 * @param bool $needs_review Only conversations flagged for review.
+	 * @param int  $limit        Maximum rows.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function list_admin_export( bool $needs_review = false, int $limit = 5000 ): array {
+		$limit = max( 1, min( 5000, $limit ) );
+		$db    = $this->db();
+
+		if ( $needs_review ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+			$rows = $db->get_results(
+				$db->prepare(
+					'SELECT id, uuid, user_id, status, channel, turn_count, started_at, last_activity_at, meta_json FROM %i WHERE status <> %s AND channel <> %s AND turn_count > 0 AND ( meta_json LIKE %s OR ( meta_json LIKE %s AND meta_json NOT LIKE %s ) ) ORDER BY last_activity_at DESC LIMIT %d',
+					$this->table(),
+					Conversation::STATUS_ERASED,
+					'admin_test',
+					'%"needs_review":true%',
+					'%"handoff_at":%',
+					'%"needs_review":false%',
+					$limit
+				),
+				ARRAY_A
+			);
+		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+			$rows = $db->get_results(
+				$db->prepare(
+					'SELECT id, uuid, user_id, status, channel, turn_count, started_at, last_activity_at, meta_json FROM %i WHERE status <> %s AND channel <> %s AND turn_count > 0 ORDER BY last_activity_at DESC LIMIT %d',
+					$this->table(),
+					Conversation::STATUS_ERASED,
+					'admin_test',
+					$limit
+				),
+				ARRAY_A
+			);
+		}
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Counts admin inbox rows.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param bool $needs_review Only conversations flagged for review.
+	 * @return int
+	 */
+	public function count_admin( bool $needs_review = false, bool $live = false ): int {
+		if ( $live ) {
+			$db = $this->db();
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+			return (int) $db->get_var(
+				$db->prepare(
+					'SELECT COUNT(*) FROM %i WHERE status <> %s AND channel <> %s AND turn_count > 0 AND ( meta_json LIKE %s OR meta_json LIKE %s )',
+					$this->table(),
+					Conversation::STATUS_ERASED,
+					'admin_test',
+					'%"live_chat":"waiting"%',
+					'%"live_chat":"active"%'
+				)
+			);
+		}
+
+		$db = $this->db();
+
+		if ( $needs_review ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+			return (int) $db->get_var(
+				$db->prepare(
+					'SELECT COUNT(*) FROM %i WHERE status <> %s AND channel <> %s AND turn_count > 0 AND ( meta_json LIKE %s OR ( meta_json LIKE %s AND meta_json NOT LIKE %s ) )',
+					$this->table(),
+					Conversation::STATUS_ERASED,
+					'admin_test',
+					'%"needs_review":true%',
+					'%"handoff_at":%',
+					'%"needs_review":false%'
+				)
+			);
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+		return (int) $db->get_var(
+			$db->prepare(
+				'SELECT COUNT(*) FROM %i WHERE status <> %s AND channel <> %s AND turn_count > 0',
+				$this->table(),
+				Conversation::STATUS_ERASED,
+				'admin_test'
+			)
+		);
 	}
 
 	/**

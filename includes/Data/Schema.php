@@ -66,6 +66,10 @@ final class Schema {
 			$this->tables->usage_daily()   => $this->usage_daily( $collate ),
 			$this->tables->audit()         => $this->audit( $collate ),
 			$this->tables->feedback()      => $this->feedback( $collate ),
+			$this->tables->analytics()     => $this->analytics( $collate ),
+			$this->tables->cart_recovery() => $this->cart_recovery( $collate ),
+			$this->tables->stock_alerts()  => $this->stock_alerts( $collate ),
+			$this->tables->wishlist()      => $this->wishlist( $collate ),
 		);
 	}
 
@@ -338,6 +342,128 @@ final class Schema {
 			PRIMARY KEY  (id),
 			KEY conversation_id (conversation_id),
 			KEY created_at (created_at)
+		) {$collate};";
+	}
+
+	/**
+	 * Assistant analytics events.
+	 *
+	 * @since 1.0.10
+	 *
+	 * @param string $collate Charset and collation clause.
+	 * @return string
+	 */
+	private function analytics( string $collate ): string {
+		$table = $this->tables->analytics();
+
+		return "CREATE TABLE {$table} (
+			id bigint(20) unsigned NOT NULL auto_increment,
+			conversation_id bigint(20) unsigned NOT NULL default 0,
+			user_id bigint(20) unsigned NOT NULL default 0,
+			event varchar(32) NOT NULL default '',
+			object_id bigint(20) unsigned NOT NULL default 0,
+			created_at datetime NOT NULL default '0000-00-00 00:00:00',
+			PRIMARY KEY  (id),
+			KEY conversation_id (conversation_id),
+			KEY event_created (event,created_at),
+			KEY user_created (user_id,created_at),
+			KEY created_at (created_at)
+		) {$collate};";
+	}
+
+	/**
+	 * Abandoned carts waiting for a recovery email.
+	 *
+	 * @since 1.0.11
+	 *
+	 * @param string $collate Charset and collation clause.
+	 * @return string
+	 */
+	private function cart_recovery( string $collate ): string {
+		$table = $this->tables->cart_recovery();
+
+		return "CREATE TABLE {$table} (
+			id bigint(20) unsigned NOT NULL auto_increment,
+			token char(64) NOT NULL default '',
+			session_key varchar(64) NOT NULL default '',
+			user_id bigint(20) unsigned NOT NULL default 0,
+			email varchar(190) NOT NULL default '',
+			cart_json longtext,
+			cart_total varchar(32) NOT NULL default '0',
+			currency char(3) NOT NULL default '',
+			status varchar(20) NOT NULL default 'active',
+			consent tinyint(1) NOT NULL default 0,
+			emails_sent int(10) unsigned NOT NULL default 0,
+			last_activity_at datetime NOT NULL default '0000-00-00 00:00:00',
+			emailed_at datetime NOT NULL default '0000-00-00 00:00:00',
+			recovered_at datetime NOT NULL default '0000-00-00 00:00:00',
+			created_at datetime NOT NULL default '0000-00-00 00:00:00',
+			PRIMARY KEY  (id),
+			UNIQUE KEY token (token),
+			UNIQUE KEY session_key (session_key),
+			KEY email_status (email,status),
+			KEY status_activity (status,last_activity_at)
+		) {$collate};";
+	}
+
+	/**
+	 * Shoppers waiting for a product to return to stock.
+	 *
+	 * @since 1.0.12
+	 *
+	 * @param string $collate Charset and collation clause.
+	 * @return string
+	 */
+	private function stock_alerts( string $collate ): string {
+		$table = $this->tables->stock_alerts();
+
+		return "CREATE TABLE {$table} (
+			id bigint(20) unsigned NOT NULL auto_increment,
+			token char(64) NOT NULL default '',
+			product_id bigint(20) unsigned NOT NULL default 0,
+			variation_id bigint(20) unsigned NOT NULL default 0,
+			user_id bigint(20) unsigned NOT NULL default 0,
+			email varchar(190) NOT NULL default '',
+			status varchar(20) NOT NULL default 'pending',
+			created_at datetime NOT NULL default '0000-00-00 00:00:00',
+			notified_at datetime NOT NULL default '0000-00-00 00:00:00',
+			PRIMARY KEY  (id),
+			UNIQUE KEY token (token),
+			KEY email_product (email,product_id,variation_id,status),
+			KEY product_status (product_id,status),
+			KEY status_created (status,created_at)
+		) {$collate};";
+	}
+
+	/**
+	 * Saved products and price-drop watches.
+	 *
+	 * @since 1.0.23
+	 *
+	 * @param string $collate Charset and collation clause.
+	 * @return string
+	 */
+	private function wishlist( string $collate ): string {
+		$table = $this->tables->wishlist();
+
+		return "CREATE TABLE {$table} (
+			id bigint(20) unsigned NOT NULL auto_increment,
+			token char(64) NOT NULL default '',
+			session_key varchar(64) NOT NULL default '',
+			user_id bigint(20) unsigned NOT NULL default 0,
+			product_id bigint(20) unsigned NOT NULL default 0,
+			variation_id bigint(20) unsigned NOT NULL default 0,
+			email varchar(190) NOT NULL default '',
+			watch_price varchar(32) NOT NULL default '0',
+			notify_drop tinyint(1) NOT NULL default 0,
+			status varchar(20) NOT NULL default 'saved',
+			created_at datetime NOT NULL default '0000-00-00 00:00:00',
+			notified_at datetime NOT NULL default '0000-00-00 00:00:00',
+			PRIMARY KEY  (id),
+			UNIQUE KEY token (token),
+			KEY owner_user (user_id,status),
+			KEY owner_session (session_key,status),
+			KEY product_watch (product_id,notify_drop,status)
 		) {$collate};";
 	}
 }

@@ -7,6 +7,7 @@
 
 namespace WoassistcartAi\Tools\Catalog;
 
+use WoassistcartAi\Agent\Guardrail\Competitor_Blocklist;
 use WoassistcartAi\Contracts\Agent_Context_Interface;
 use WoassistcartAi\Contracts\Product_Service_Interface;
 use WoassistcartAi\Contracts\Search_Service_Interface;
@@ -70,6 +71,14 @@ final class Search_Products_Tool extends Abstract_Tool {
 	private ?Search_Config $config;
 
 	/**
+	 * Competitor blocklist.
+	 *
+	 * @since 1.0.13
+	 * @var Competitor_Blocklist|null
+	 */
+	private ?Competitor_Blocklist $blocklist;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.3.0
@@ -79,19 +88,22 @@ final class Search_Products_Tool extends Abstract_Tool {
 	 * @param Intent_Extractor          $extractor Intent extractor.
 	 * @param Taxonomy_Mapper|null      $mapper    Taxonomy mapper.
 	 * @param Search_Config|null        $config    Search config.
+	 * @param Competitor_Blocklist|null $blocklist Competitor blocklist.
 	 */
 	public function __construct(
 		Search_Service_Interface $search,
 		Product_Service_Interface $products,
 		Intent_Extractor $extractor,
 		?Taxonomy_Mapper $mapper = null,
-		?Search_Config $config = null
+		?Search_Config $config = null,
+		?Competitor_Blocklist $blocklist = null
 	) {
 		$this->search    = $search;
 		$this->products  = $products;
 		$this->extractor = $extractor;
 		$this->mapper    = $mapper;
 		$this->config    = $config;
+		$this->blocklist = $blocklist;
 	}
 
 	/**
@@ -105,7 +117,7 @@ final class Search_Products_Tool extends Abstract_Tool {
 	 * {@inheritDoc}
 	 */
 	public function get_description(): string {
-		return 'Search the WooCommerce catalog using structured filters extracted from the shopper request. Always convert natural language such as colours, sizes, prices and categories into the typed fields. WooCommerce performs the search. Never invent products.';
+		return 'Search the WooCommerce catalog using structured filters extracted from the shopper request. Always convert natural language such as colours, sizes, prices and categories into the typed fields. WooCommerce performs the search, including SKU and GTIN/UPC/EAN/ISBN when the shopper quotes one. Never invent products.';
 	}
 
 	/**
@@ -156,6 +168,10 @@ final class Search_Products_Tool extends Abstract_Tool {
 				'on_sale'      => array(
 					'type' => 'boolean',
 				),
+				'featured'     => array(
+					'type'        => 'boolean',
+					'description' => 'Restrict to WooCommerce featured products.',
+				),
 				'orderby'      => array(
 					'type' => 'string',
 					'enum' => array( 'relevance', 'popularity', 'price', 'date', 'rating', 'title' ),
@@ -179,7 +195,7 @@ final class Search_Products_Tool extends Abstract_Tool {
 				'sku'          => array(
 					'type'      => 'string',
 					'maxLength' => 64,
-					'description' => 'Product SKU when the shopper quoted one.',
+					'description' => 'Product SKU when the shopper quoted one. For a GTIN, UPC, EAN, or ISBN, put the digits in query.',
 				),
 				'tags'         => array(
 					'type'  => 'array',
@@ -214,6 +230,24 @@ final class Search_Products_Tool extends Abstract_Tool {
 			$criteria = $this->config->apply_defaults( $criteria );
 		} else {
 			$criteria = $criteria->with_stock_default( false );
+		}
+
+		if ( $this->blocklist && $this->blocklist->mentions( (string) $criteria->query ) ) {
+			return Tool_Result::empty(
+				array(
+					'products' => array(),
+					'criteria' => $criteria->to_array(),
+				),
+				array(
+					'total'     => 0,
+					'returned'  => 0,
+					'truncated' => false,
+					'cache_hit' => false,
+					'similar'   => false,
+					'mode'      => 'native',
+					'blocklist' => true,
+				)
+			);
 		}
 
 		$result = $this->search->search( $criteria );
@@ -296,6 +330,10 @@ final class Search_Products_Tool extends Abstract_Tool {
 				continue;
 			}
 
+			if ( $this->blocklist && $this->blocklist->product_blocked( $dto ) ) {
+				continue;
+			}
+
 			$ordered[] = $dto->to_card( '' );
 			$refs[]     = $dto->ref;
 		}
@@ -340,7 +378,7 @@ final class Search_Products_Tool extends Abstract_Tool {
 			}
 		}
 
-		if ( $this->is_browse_query( $criteria->query ) ) {
+		if ( $this->is_browse_query( $criteria->query ) && ! $criteria->on_sale && ! $criteria->featured ) {
 			$add( $criteria->as_browse( 'popularity' ) );
 		}
 
@@ -431,7 +469,7 @@ final class Search_Products_Tool extends Abstract_Tool {
 	 * @return bool
 	 */
 	private function is_browse_query( string $query ): bool {
-		$browse = array( 'any', 'anything', 'whatever', 'popular', 'bestsellers', 'bestseller', 'menu', 'catalog', 'products', 'product', 'items', 'item', 'something', 'everything', 'all', 'food', 'foods', 'khabar', 'some', 'show' );
+		$browse = array( 'any', 'anything', 'whatever', 'popular', 'bestsellers', 'bestseller', 'featured', 'sale', 'sales', 'menu', 'catalog', 'products', 'product', 'items', 'item', 'something', 'everything', 'all', 'food', 'foods', 'khabar', 'some', 'show' );
 		$tokens = preg_split( '/\s+/', strtolower( trim( $query ) ) ) ?: array();
 		$tokens = array_values( array_filter( $tokens, static fn( string $token ): bool => '' !== $token ) );
 

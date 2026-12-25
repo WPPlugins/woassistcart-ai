@@ -123,6 +123,10 @@ final class Provider_Factory {
 		// A local provider legitimately needs no credential.
 		$providers = $this->settings->providers();
 
+		if ( 'openai_compatible' === $primary && '' === trim( (string) ( $providers['base_url'] ?? '' ) ) ) {
+			return false;
+		}
+
 		if ( ! empty( $providers['allow_local_host'] ) ) {
 			return true;
 		}

@@ -131,6 +131,36 @@ final class Intent_Extractor {
 		'sizes',
 		'colour',
 		'color',
+		'ami',
+		'amake',
+		'ekti',
+		'akta',
+		'khujchi',
+		'khujtesi',
+		'chai',
+		'dao',
+		'dekhao',
+		'আমি',
+		'একটি',
+		'একটা',
+		'খুঁজছি',
+		'চাই',
+		'দাও',
+		'দেখাও',
+		'পণ্য',
+		'मुझे',
+		'एक',
+		'चाहिए',
+		'दिखाओ',
+		'खोज',
+		'busco',
+		'necesito',
+		'quiero',
+		'cherche',
+		'cerco',
+		'voglio',
+		'procuro',
+		'preciso',
 	);
 
 	/**
@@ -146,6 +176,8 @@ final class Intent_Extractor {
 		'tees'      => 't-shirt',
 		'teeshirt'  => 't-shirt',
 		'tee-shirt' => 't-shirt',
+		'পোলো'      => 'polo',
+		'पोलो'      => 'polo',
 	);
 
 	/**
@@ -157,7 +189,7 @@ final class Intent_Extractor {
 	 * @return Search_Criteria
 	 */
 	public function extract( string $text ): Search_Criteria {
-		$original = strtolower( trim( $text ) );
+		$original = function_exists( 'mb_strtolower' ) ? mb_strtolower( trim( $text ), 'UTF-8' ) : strtolower( trim( $text ) );
 		$working  = $original;
 
 		if ( '' === $working ) {
@@ -169,6 +201,8 @@ final class Intent_Extractor {
 		$around       = null;
 		$stock        = '';
 		$on_sale      = false;
+		$featured     = false;
+		$orderby      = 'relevance';
 		$include_oos  = false;
 		$attributes   = array();
 		$category     = '';
@@ -183,6 +217,17 @@ final class Intent_Extractor {
 
 		if ( preg_match( '/\b(?:under|below|less than|upto|up to|max(?:imum)?)\s*\$?\s*([0-9]+(?:[.,][0-9]{1,2})?)/i', $working, $match ) ) {
 			$max     = $this->to_price( $match[1] );
+			$working = str_replace( $match[0], ' ', $working );
+		}
+
+		if ( null === $max && preg_match( '/\b(?:budget(?:\s+of)?|within)\s*\$?\s*([0-9]+(?:[.,][0-9]{1,2})?)/i', $working, $match ) ) {
+			$max     = $this->to_price( $match[1] );
+			$working = str_replace( $match[0], ' ', $working );
+		}
+
+		if ( null === $max && preg_match( '/(?:বাজেট|মধ্যে)\s*\$?\s*([0-9]+(?:[.,][0-9]{1,2})?)|([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:ডলারের মধ্যে|টাকার মধ্যে)/u', $working, $match ) ) {
+			$raw     = '' !== (string) ( $match[1] ?? '' ) ? $match[1] : ( $match[2] ?? '' );
+			$max     = $this->to_price( (string) $raw );
 			$working = str_replace( $match[0], ' ', $working );
 		}
 
@@ -212,10 +257,11 @@ final class Intent_Extractor {
 			$working     = preg_replace( '/\b(?:out of stock|unavailable)\b/i', ' ', $working ) ?? $working;
 		}
 
-		if ( preg_match( '/\bon sale\b/i', $working ) ) {
-			$on_sale = true;
-			$working = preg_replace( '/\bon sale\b/i', ' ', $working ) ?? $working;
-		}
+		$browse = $this->extract_browse( $working );
+		$working  = $browse['text'];
+		$on_sale  = $browse['on_sale'];
+		$featured = $browse['featured'];
+		$orderby  = $browse['orderby'];
 
 		if ( preg_match( '/\b(?:for\s+)?(?:men|mens|man|male)\'?s?\b/i', $working, $match ) ) {
 			$gender  = 'men';
@@ -263,7 +309,9 @@ final class Intent_Extractor {
 				continue;
 			}
 
-			$kept[] = self::ALIASES[ $token ] ?? $token;
+			$kept[] = isset( self::ALIASES[ $token ] ) && ! $this->is_category_token( $token )
+				? self::ALIASES[ $token ]
+				: $token;
 		}
 
 		$query = trim( implode( ' ', $kept ) );
@@ -278,7 +326,7 @@ final class Intent_Extractor {
 			$max,
 			$stock,
 			$attributes,
-			'relevance',
+			$orderby,
 			'DESC',
 			8,
 			1,
@@ -290,8 +338,129 @@ final class Intent_Extractor {
 			array_values( array_unique( $preferences ) ),
 			$around,
 			$include_oos,
-			$gender
+			$gender,
+			false,
+			$featured
 		);
+	}
+
+	/**
+	 * Pulls sale, featured, best-seller and new-arrival browse intent.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param string $text Working request.
+	 * @return array{text:string,on_sale:bool,featured:bool,orderby:string}
+	 */
+	private function extract_browse( string $text ): array {
+		$on_sale  = false;
+		$featured = false;
+		$orderby  = 'relevance';
+		$working  = $text;
+
+		$sale_patterns = array(
+			'/\b(?:what(?:\'s|s| is)?\s+)?on sale\b/iu',
+			'/\b(?:sale|sales)\s+(?:items?|products?)\b/iu',
+			'/\b(?:discounted|discounts?|clearance)\b/iu',
+			'/(?:^|\s)(?:sale|sales)(?=\s|$)/iu',
+			'/সেলে?র?|ছাড়ে?র?|ছাড়ে?র?/u',
+			'/सेल|छूट/u',
+			'/\b(?:ofertas?|rebajas?)\b/iu',
+			'/\b(?:soldes?|promotions?)\b/iu',
+			'/\b(?:angebote?|sale)\b/iu',
+			'/セール|割引/u',
+			'/打折|促销|特价/u',
+		);
+
+		foreach ( $sale_patterns as $pattern ) {
+			if ( preg_match( $pattern, $working ) ) {
+				$on_sale = true;
+				$working = preg_replace( $pattern, ' ', $working ) ?? $working;
+			}
+		}
+
+		$featured_patterns = array(
+			'/\bfeatured(?:\s+(?:items?|products?))?\b/iu',
+			'/ফিচার্ড/u',
+			'/\b(?:destacados?|en vedette)\b/iu',
+			'/おすすめ/u',
+			'/精选/u',
+		);
+
+		foreach ( $featured_patterns as $pattern ) {
+			if ( preg_match( $pattern, $working ) ) {
+				$featured = true;
+				$working  = preg_replace( $pattern, ' ', $working ) ?? $working;
+			}
+		}
+
+		if ( preg_match( '/\b(?:best[\s-]?sellers?|best[\s-]?selling|popular(?:\s+products?)?)\b/iu', $working ) || preg_match( '/বেস্ট সেলার|জনপ্রিয়/u', $working ) ) {
+			$orderby = 'popularity';
+			$working = preg_replace( '/\b(?:best[\s-]?sellers?|best[\s-]?selling|popular(?:\s+products?)?)\b/iu', ' ', $working ) ?? $working;
+			$working = preg_replace( '/বেস্ট সেলার|জনপ্রিয়/u', ' ', $working ) ?? $working;
+		}
+
+		if ( preg_match( '/\b(?:new arrivals?|new products?|what(?:\'s|s| is) new|newest(?:\s+products?)?)\b/iu', $working ) || preg_match( '/নতুন পণ্য|নতুন এসেছে/u', $working ) ) {
+			$orderby = 'date';
+			$working = preg_replace( '/\b(?:new arrivals?|new products?|what(?:\'s|s| is) new|newest(?:\s+products?)?)\b/iu', ' ', $working ) ?? $working;
+			$working = preg_replace( '/নতুন পণ্য|নতুন এসেছে/u', ' ', $working ) ?? $working;
+		}
+
+		if ( $on_sale || $featured || 'relevance' !== $orderby ) {
+			$working = preg_replace( '/\b(?:what(?:\'s|s)?|whats|is|are|any|all|items?|products?|show|please)\b/iu', ' ', $working ) ?? $working;
+			$working = preg_replace( '/কি|আছে|পণ্য|দেখাও|দাও/u', ' ', $working ) ?? $working;
+		}
+
+		$working = trim( preg_replace( '/\s+/u', ' ', $working ) ?? $working );
+
+		return array(
+			'text'     => $working,
+			'on_sale'  => $on_sale,
+			'featured' => $featured,
+			'orderby'  => $orderby,
+		);
+	}
+
+	/**
+	 * Whether a token is a live product category name or slug.
+	 *
+	 * Category browse must win over product-name aliases such as tshirts → t-shirt.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param string $token Query token.
+	 * @return bool
+	 */
+	private function is_category_token( string $token ): bool {
+		$token = strtolower( trim( $token ) );
+
+		if ( '' === $token || ! function_exists( 'get_terms' ) ) {
+			return false;
+		}
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'product_cat',
+				'hide_empty' => true,
+				'number'     => 100,
+			)
+		);
+
+		if ( is_wp_error( $terms ) || ! is_array( $terms ) ) {
+			return false;
+		}
+
+		foreach ( $terms as $term ) {
+			if ( ! $term instanceof \WP_Term ) {
+				continue;
+			}
+
+			if ( strtolower( (string) $term->slug ) === $token || strtolower( (string) $term->name ) === $token ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -304,6 +473,10 @@ final class Intent_Extractor {
 	 */
 	private function maybe_sku( string $query ): string {
 		if ( 1 !== preg_match( '/^[A-Za-z0-9][A-Za-z0-9\-_]{1,62}$/', $query ) ) {
+			return '';
+		}
+
+		if ( '' !== Catalog_Lexicon::gtin_from_query( $query ) ) {
 			return '';
 		}
 

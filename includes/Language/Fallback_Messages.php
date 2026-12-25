@@ -133,6 +133,48 @@ final class Fallback_Messages {
 				self::KEY_NO_PRODUCTS          => 'عذرًا، لم أجد أي منتجات مطابقة.',
 				self::KEY_ERROR                => 'حدث خطأ ما. يُرجى المحاولة مرة أخرى.',
 			),
+			'it' => array(
+				self::KEY_WELCOME              => 'Ciao! Come posso aiutarti a trovare il prodotto giusto?',
+				self::KEY_AI_UNAVAILABLE       => 'Nessuna API IA è collegata. Le risposte IA non sono disponibili finché non viene collegata un’API.',
+				self::KEY_SEARCH_EXAMPLES_HINT => 'Puoi comunque trovare prodotti descrivendo cosa cerchi. Prova ad esempio:',
+				self::KEY_NO_PRODUCTS          => 'Mi dispiace, non ho trovato prodotti corrispondenti.',
+				self::KEY_ERROR                => 'Qualcosa è andato storto. Riprova.',
+			),
+			'pt' => array(
+				self::KEY_WELCOME              => 'Olá! Como posso ajudar você a encontrar o produto certo?',
+				self::KEY_AI_UNAVAILABLE       => 'Nenhuma API de IA está conectada. As respostas de IA ficam indisponíveis até uma API ser conectada.',
+				self::KEY_SEARCH_EXAMPLES_HINT => 'Você ainda pode encontrar produtos descrevendo o que procura. Tente algo como:',
+				self::KEY_NO_PRODUCTS          => 'Desculpe, não encontrei produtos correspondentes.',
+				self::KEY_ERROR                => 'Algo deu errado. Tente novamente.',
+			),
+			'bn' => array(
+				self::KEY_WELCOME              => 'হ্যালো! সঠিক পণ্য খুঁজে পেতে আমি কীভাবে সাহায্য করতে পারি?',
+				self::KEY_AI_UNAVAILABLE       => 'কোনো AI API যুক্ত নেই। API যুক্ত না হওয়া পর্যন্ত AI উত্তর পাওয়া যাবে না।',
+				self::KEY_SEARCH_EXAMPLES_HINT => 'আপনি যা খুঁজছেন তা লিখে এখনও পণ্য খুঁজে পেতে পারেন। যেমন:',
+				self::KEY_NO_PRODUCTS          => 'দুঃখিত, মিল আছে এমন কোনো পণ্য পাইনি।',
+				self::KEY_ERROR                => 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।',
+			),
+			'hi' => array(
+				self::KEY_WELCOME              => 'नमस्ते! सही उत्पाद खोजने में मैं कैसे मदद कर सकता हूँ?',
+				self::KEY_AI_UNAVAILABLE       => 'कोई AI API जुड़ी नहीं है। API जुड़ने तक AI उत्तर उपलब्ध नहीं हैं।',
+				self::KEY_SEARCH_EXAMPLES_HINT => 'आप जो खोज रहे हैं उसका वर्णन करके अभी भी उत्पाद पा सकते हैं। उदाहरण:',
+				self::KEY_NO_PRODUCTS          => 'क्षमा करें, कोई मेल खाता उत्पाद नहीं मिला।',
+				self::KEY_ERROR                => 'कुछ गलत हो गया। कृपया फिर कोशिश करें।',
+			),
+			'zh' => array(
+				self::KEY_WELCOME              => '你好！我可以怎样帮你找到合适的商品？',
+				self::KEY_AI_UNAVAILABLE       => '尚未连接 AI API。连接 API 之前无法提供 AI 回复。',
+				self::KEY_SEARCH_EXAMPLES_HINT => '你仍可以通过描述需求来查找商品。例如：',
+				self::KEY_NO_PRODUCTS          => '抱歉，没有找到匹配的商品。',
+				self::KEY_ERROR                => '出错了，请再试一次。',
+			),
+			'ja' => array(
+				self::KEY_WELCOME              => 'こんにちは。ぴったりの商品探しをお手伝いします。',
+				self::KEY_AI_UNAVAILABLE       => 'AI API が接続されていません。API を接続するまで AI の返答は利用できません。',
+				self::KEY_SEARCH_EXAMPLES_HINT => '探している内容を書けば、商品を見つけられます。例:',
+				self::KEY_NO_PRODUCTS          => '一致する商品は見つかりませんでした。',
+				self::KEY_ERROR                => '問題が発生しました。もう一度お試しください。',
+			),
 		);
 	}
 

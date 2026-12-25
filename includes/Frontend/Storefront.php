@@ -35,6 +35,14 @@ final class Storefront {
 	private Floating_Launcher $launcher;
 
 	/**
+	 * Ask-about-this-product button.
+	 *
+	 * @since 1.0.8
+	 * @var Product_Ask
+	 */
+	private Product_Ask $ask;
+
+	/**
 	 * Assets.
 	 *
 	 * @since 0.9.0
@@ -50,11 +58,13 @@ final class Storefront {
 	 * @param Shortcode         $shortcode Shortcode.
 	 * @param Floating_Launcher $launcher  Launcher.
 	 * @param \WoassistcartAi\Assets     $assets    Assets.
+	 * @param Product_Ask       $ask       Product ask button.
 	 */
-	public function __construct( Shortcode $shortcode, Floating_Launcher $launcher, \WoassistcartAi\Assets $assets ) {
+	public function __construct( Shortcode $shortcode, Floating_Launcher $launcher, \WoassistcartAi\Assets $assets, Product_Ask $ask ) {
 		$this->shortcode = $shortcode;
 		$this->launcher  = $launcher;
 		$this->assets    = $assets;
+		$this->ask       = $ask;
 	}
 
 	/**
@@ -68,5 +78,6 @@ final class Storefront {
 		$this->assets->register_frontend();
 		$this->shortcode->register();
 		$this->launcher->register();
+		$this->ask->register();
 	}
 }

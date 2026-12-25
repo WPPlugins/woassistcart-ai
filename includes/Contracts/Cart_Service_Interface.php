@@ -113,4 +113,34 @@ interface Cart_Service_Interface {
 	 * @return Cart_DTO
 	 */
 	public function clear(): Cart_DTO;
+
+	/**
+	 * Validates a coupon apply without mutating.
+	 *
+	 * @since 1.0.9
+	 *
+	 * @param string $code Coupon code.
+	 * @return Cart_Preview
+	 */
+	public function preview_apply_coupon( string $code ): Cart_Preview;
+
+	/**
+	 * Applies an existing WooCommerce coupon.
+	 *
+	 * @since 1.0.9
+	 *
+	 * @param string $code Coupon code.
+	 * @return Cart_DTO
+	 */
+	public function apply_coupon( string $code ): Cart_DTO;
+
+	/**
+	 * Removes an applied WooCommerce coupon.
+	 *
+	 * @since 1.0.36
+	 *
+	 * @param string $code Coupon code.
+	 * @return Cart_DTO
+	 */
+	public function remove_coupon( string $code ): Cart_DTO;
 }

@@ -106,6 +106,10 @@ abstract class Abstract_Controller extends \WP_REST_Controller {
 		try {
 			$data = $callback();
 
+			if ( $data instanceof \WP_Error ) {
+				return $data;
+			}
+
 			return $data instanceof \WP_REST_Response ? $this->decorate( $data ) : $this->respond( $data );
 		} catch ( \Throwable $exception ) {
 			return $this->errors->to_wp_error( $exception );

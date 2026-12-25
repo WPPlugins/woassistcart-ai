@@ -135,8 +135,8 @@ final class Notices {
 			'<div class="notice notice-info is-dismissible"><p><strong>%1$s</strong> %2$s <a href="%3$s">%4$s</a></p></div>',
 			esc_html__( 'WoAssistCart AI', 'woassistcart-ai' ),
 			esc_html__( 'is installed. Enable it to search your WooCommerce catalog. An AI API key is optional.', 'woassistcart-ai' ),
-			esc_url( admin_url( 'admin.php?page=' . Menu::PAGE_SLUG ) ),
-			esc_html__( 'Open settings', 'woassistcart-ai' )
+			esc_url( admin_url( 'admin.php?page=' . Menu::PAGE_SLUG . '&tab=setup' ) ),
+			esc_html__( 'Open setup', 'woassistcart-ai' )
 		);
 	}
 

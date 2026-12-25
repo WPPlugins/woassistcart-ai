@@ -172,8 +172,7 @@ final class Gemini_Provider extends Abstract_Provider {
 	 */
 	protected function chat_url( string $model ): string {
 		$model = preg_replace( '#^models/#', '', $model ) ?? $model;
-		$base  = $this->configured_base_url();
-		$base  = '' !== $base ? $base : self::DEFAULT_BASE;
+		$base  = $this->resolved_base_url( self::DEFAULT_BASE, array( 'generativelanguage.googleapis.com' ) );
 
 		return $base . '/v1beta/models/' . rawurlencode( $model ) . ':generateContent';
 	}
@@ -195,8 +194,7 @@ final class Gemini_Provider extends Abstract_Provider {
 	 * {@inheritDoc}
 	 */
 	protected function probe(): void {
-		$base = $this->configured_base_url();
-		$base = '' !== $base ? $base : self::DEFAULT_BASE;
+		$base = $this->resolved_base_url( self::DEFAULT_BASE, array( 'generativelanguage.googleapis.com' ) );
 
 		$this->http->get_json( $base . '/v1beta/models', $this->auth_headers(), $this->get_id(), 15, $this->allow_local() );
 	}
@@ -243,11 +241,22 @@ final class Gemini_Provider extends Abstract_Provider {
 			$flush_tools();
 
 			if ( Message::ROLE_USER === $message->role ) {
+				$parts = array(
+					array( 'text' => $message->content ),
+				);
+
+				if ( $message->has_image() ) {
+					$parts[] = array(
+						'inlineData' => array(
+							'mimeType' => $message->image_mime,
+							'data'     => $message->image_base64,
+						),
+					);
+				}
+
 				$contents[] = array(
 					'role'  => 'user',
-					'parts' => array(
-						array( 'text' => $message->content ),
-					),
+					'parts' => $parts,
 				);
 				continue;
 			}

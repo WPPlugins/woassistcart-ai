@@ -12,8 +12,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Detects language from the shopper message without an extra AI request.
  *
- * Script blocks (Arabic) are treated as strong signals. Latin languages use
- * distinctive characters plus compact word lists.
+ * Script blocks (Arabic, Bengali, Hindi, Chinese, Japanese) are treated as
+ * strong signals. Latin languages use distinctive characters plus compact word lists.
  *
  * @since 0.16.0
  */
@@ -115,13 +115,24 @@ final class Language_Detector {
 	 * @return string
 	 */
 	private function script_language( string $text ): string {
-		$arabic = $this->count_script( $text, '/[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08FF}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}]/u' );
+		$scores = array(
+			'ar' => $this->count_script( $text, '/[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08FF}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}]/u' ),
+			'bn' => $this->count_script( $text, '/[\x{0980}-\x{09FF}]/u' ),
+			'hi' => $this->count_script( $text, '/[\x{0900}-\x{097F}]/u' ),
+			'ja' => $this->count_script( $text, '/[\x{3040}-\x{30FF}\x{31F0}-\x{31FF}]/u' ),
+			'zh' => $this->count_script( $text, '/[\x{4E00}-\x{9FFF}]/u' ),
+		);
 
-		if ( $arabic < 1 ) {
-			return '';
+		if ( $scores['ja'] > 0 ) {
+			$scores['ja'] += $scores['zh'];
+			$scores['zh']  = 0;
 		}
 
-		return 'ar';
+		arsort( $scores );
+		$code  = (string) array_key_first( $scores );
+		$best  = (int) ( $scores[ $code ] ?? 0 );
+
+		return $best > 0 ? $code : '';
 	}
 
 	/**
@@ -150,6 +161,8 @@ final class Language_Detector {
 			'es' => $this->score_es( $lower, $words ),
 			'fr' => $this->score_fr( $lower, $words ),
 			'de' => $this->score_de( $lower, $words ),
+			'it' => $this->score_it( $lower, $words ),
+			'pt' => $this->score_pt( $lower, $words ),
 			'en' => $this->score_en( $lower, $words ),
 		);
 
@@ -210,6 +223,30 @@ final class Language_Detector {
 		$score = $this->hits( $words, array( 'ich', 'und', 'der', 'die', 'das', 'nicht', 'eine', 'einen', 'bitte', 'suche', 'warenkorb', 'bestellung' ) );
 		$score += substr_count( $text, 'ß' ) * 4;
 		$score += $this->count_chars( $text, array( 'ä', 'ö', 'ü' ) ) * 2;
+
+		return $score;
+	}
+
+	/**
+	 * @param string $text  Lowercased text.
+	 * @param string[] $words Words.
+	 * @return int
+	 */
+	private function score_it( string $text, array $words ): int {
+		unset( $text );
+
+		return $this->hits( $words, array( 'il', 'lo', 'gli', 'che', 'per', 'con', 'sono', 'cerco', 'voglio', 'bisogno', 'ordine', 'carrello', 'aggiungi', 'prodotto' ) );
+	}
+
+	/**
+	 * @param string $text  Lowercased text.
+	 * @param string[] $words Words.
+	 * @return int
+	 */
+	private function score_pt( string $text, array $words ): int {
+		$score = $this->hits( $words, array( 'não', 'nao', 'você', 'voce', 'uma', 'para', 'com', 'preciso', 'procuro', 'quero', 'pedido', 'carrinho', 'obrigado', 'produto' ) );
+		$score += substr_count( $text, 'ã' ) * 2;
+		$score += substr_count( $text, 'õ' ) * 3;
 
 		return $score;
 	}

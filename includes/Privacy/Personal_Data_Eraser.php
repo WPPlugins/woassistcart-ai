@@ -8,6 +8,7 @@
 namespace WoassistcartAi\Privacy;
 
 use WoassistcartAi\Data\Repository\Conversation_Repository;
+use WoassistcartAi\Leads\Lead_Book;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -27,14 +28,24 @@ final class Personal_Data_Eraser {
 	private Conversation_Repository $conversations;
 
 	/**
+	 * Leads.
+	 *
+	 * @since 1.0.10
+	 * @var Lead_Book|null
+	 */
+	private ?Lead_Book $leads;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 1.0.0
 	 *
 	 * @param Conversation_Repository $conversations Conversations.
+	 * @param Lead_Book|null          $leads         Lead book.
 	 */
-	public function __construct( Conversation_Repository $conversations ) {
+	public function __construct( Conversation_Repository $conversations, ?Lead_Book $leads = null ) {
 		$this->conversations = $conversations;
+		$this->leads         = $leads;
 	}
 
 	/**
@@ -83,6 +94,19 @@ final class Personal_Data_Eraser {
 
 			if ( ! $done ) {
 				$items_retained = true;
+			}
+		}
+
+		if ( $this->leads ) {
+			$removed_leads = $this->leads->erase_email( $email );
+
+			if ( $removed_leads > 0 ) {
+				$items_removed = true;
+				$messages[]    = sprintf(
+					/* translators: %d: number of leads */
+					__( 'Removed %d assistant lead(s).', 'woassistcart-ai' ),
+					$removed_leads
+				);
 			}
 		}
 

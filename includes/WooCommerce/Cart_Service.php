@@ -16,6 +16,9 @@ use WoassistcartAi\DTO\Cart_Product_Snapshot;
 use WoassistcartAi\DTO\Cart_Totals_DTO;
 use WoassistcartAi\DTO\Money;
 use WoassistcartAi\Exceptions\Cart_Exception;
+use WoassistcartAi\Settings;
+use WoassistcartAi\Cart\Budget_Meter;
+use WoassistcartAi\Shipping\Free_Shipping_Meter;
 use WoassistcartAi\Support\Content_Sanitizer;
 
 defined( 'ABSPATH' ) || exit;
@@ -60,6 +63,30 @@ final class Cart_Service implements Cart_Service_Interface {
 	private Content_Sanitizer $sanitizer;
 
 	/**
+	 * Free-shipping remaining meter.
+	 *
+	 * @since 1.0.26
+	 * @var Free_Shipping_Meter|null
+	 */
+	private ?Free_Shipping_Meter $free_shipping;
+
+	/**
+	 * Settings.
+	 *
+	 * @since 1.0.26
+	 * @var Settings|null
+	 */
+	private ?Settings $settings;
+
+	/**
+	 * Remaining-budget meter.
+	 *
+	 * @since 1.0.44
+	 * @var Budget_Meter|null
+	 */
+	private ?Budget_Meter $budget;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.5.0
@@ -68,17 +95,25 @@ final class Cart_Service implements Cart_Service_Interface {
 	 * @param Product_Projector          $projector    Projector.
 	 * @param Cart_Guard                 $guard        Guard.
 	 * @param Content_Sanitizer          $sanitizer    Sanitizer.
+	 * @param Free_Shipping_Meter|null   $free_shipping Free-shipping meter.
+	 * @param Settings|null              $settings     Settings.
 	 */
 	public function __construct(
 		Cart_Session_Bootstrapper $bootstrapper,
 		Product_Projector $projector,
 		Cart_Guard $guard,
-		Content_Sanitizer $sanitizer
+		Content_Sanitizer $sanitizer,
+		?Free_Shipping_Meter $free_shipping = null,
+		?Settings $settings = null,
+		?Budget_Meter $budget = null
 	) {
-		$this->bootstrapper = $bootstrapper;
-		$this->projector    = $projector;
-		$this->guard        = $guard;
-		$this->sanitizer    = $sanitizer;
+		$this->bootstrapper  = $bootstrapper;
+		$this->projector     = $projector;
+		$this->guard         = $guard;
+		$this->sanitizer     = $sanitizer;
+		$this->free_shipping = $free_shipping;
+		$this->settings      = $settings;
+		$this->budget        = $budget;
 	}
 
 	/**
@@ -239,6 +274,7 @@ final class Cart_Service implements Cart_Service_Interface {
 		$quantity     = absint( $quantity );
 		$variation_id = absint( $variation_id );
 		$attributes   = $this->sanitize_attributes( $attributes );
+		$chosen       = $attributes;
 
 		$parent = $this->snapshot( $product_id );
 
@@ -254,6 +290,12 @@ final class Cart_Service implements Cart_Service_Interface {
 			if ( $variation ) {
 				$variation_id = $variation->id;
 				$attributes   = $variation->attributes;
+
+				foreach ( $chosen as $key => $value ) {
+					if ( '' !== (string) $value ) {
+						$attributes[ sanitize_key( (string) $key ) ] = (string) $value;
+					}
+				}
 			}
 		}
 
@@ -262,6 +304,10 @@ final class Cart_Service implements Cart_Service_Interface {
 		$wc_variation = array();
 
 		foreach ( $attributes as $key => $value ) {
+			if ( '' === (string) $value ) {
+				continue;
+			}
+
 			$attr_key = 0 === strpos( (string) $key, 'attribute_' ) ? (string) $key : 'attribute_' . sanitize_key( (string) $key );
 			$wc_variation[ $attr_key ] = (string) $value;
 		}
@@ -361,6 +407,91 @@ final class Cart_Service implements Cart_Service_Interface {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 */
+	public function preview_apply_coupon( string $code ): Cart_Preview {
+		$coupon = $this->require_coupon( $code );
+
+		return new Cart_Preview(
+			'apply_coupon',
+			array( 'code' => $coupon['code'] ),
+			array(),
+			sprintf( 'Apply coupon %s to the cart.', $coupon['code'] ),
+			array(),
+			array(
+				'code'  => $coupon['code'],
+				'label' => $coupon['label'],
+			)
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function apply_coupon( string $code ): Cart_DTO {
+		$coupon = $this->require_coupon( $code );
+
+		wc_clear_notices();
+		$applied = WC()->cart->apply_coupon( $coupon['code'] );
+
+		if ( ! $applied ) {
+			$notices = wc_get_notices( 'error' );
+			$message = '';
+
+			if ( isset( $notices[0]['notice'] ) ) {
+				$message = wp_strip_all_tags( (string) $notices[0]['notice'] );
+			}
+
+			wc_clear_notices();
+			// Plain-text REST message; HTML escaping belongs at render boundaries.
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw Cart_Exception::invalid_coupon( $message );
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		WC()->cart->calculate_totals();
+		wc_clear_notices();
+
+		return $this->project();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function remove_coupon( string $code ): Cart_DTO {
+		$this->require_cart();
+
+		$code = function_exists( 'wc_format_coupon_code' ) ? wc_format_coupon_code( $code ) : strtolower( trim( $code ) );
+
+		if ( '' === $code || ! WC()->cart->has_discount( $code ) ) {
+			throw Cart_Exception::invalid_coupon();
+		}
+
+		wc_clear_notices();
+		$removed = WC()->cart->remove_coupon( $code );
+
+		if ( ! $removed ) {
+			$notices = wc_get_notices( 'error' );
+			$message = '';
+
+			if ( isset( $notices[0]['notice'] ) ) {
+				$message = wp_strip_all_tags( (string) $notices[0]['notice'] );
+			}
+
+			wc_clear_notices();
+			// Plain-text REST message; HTML escaping belongs at render boundaries.
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw Cart_Exception::invalid_coupon( $message );
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		WC()->cart->calculate_totals();
+		wc_clear_notices();
+
+		return $this->project();
+	}
+
+	/**
 	 * Ensures WC cart is hydrated.
 	 *
 	 * @since 0.5.0
@@ -371,6 +502,37 @@ final class Cart_Service implements Cart_Service_Interface {
 		if ( ! $this->bootstrapper->boot() ) {
 			throw Cart_Exception::unavailable();
 		}
+	}
+
+	/**
+	 * Loads a published coupon the shopper asked to apply.
+	 *
+	 * @since 1.0.9
+	 *
+	 * @param string $code Raw code.
+	 * @return array{code:string,label:string}
+	 */
+	private function require_coupon( string $code ): array {
+		$this->require_cart();
+
+		$code = function_exists( 'wc_format_coupon_code' ) ? wc_format_coupon_code( $code ) : strtolower( trim( $code ) );
+
+		if ( '' === $code || ! class_exists( '\WC_Coupon' ) ) {
+			throw Cart_Exception::invalid_coupon();
+		}
+
+		$coupon = new \WC_Coupon( $code );
+
+		if ( $coupon->get_id() < 1 || 'publish' !== get_post_status( $coupon->get_id() ) ) {
+			throw Cart_Exception::invalid_coupon();
+		}
+
+		$label = (string) $coupon->get_code();
+
+		return array(
+			'code'  => wc_format_coupon_code( (string) $coupon->get_code() ),
+			'label' => $label,
+		);
 	}
 
 	/**
@@ -483,6 +645,28 @@ final class Cart_Service implements Cart_Service_Interface {
 
 		$checkout = function_exists( 'wc_get_checkout_url' ) ? (string) wc_get_checkout_url() : '';
 		$cart_url = function_exists( 'wc_get_cart_url' ) ? (string) wc_get_cart_url() : '';
+		$meter    = null;
+		$budget   = null;
+		$language = $this->settings instanceof Settings
+			? (string) $this->settings->get( 'ai_language', 'auto' )
+			: 'en';
+		$language = 'auto' === $language || '' === $language ? 'en' : $language;
+
+		if ( $this->free_shipping instanceof Free_Shipping_Meter ) {
+			$meter = $this->free_shipping->snapshot();
+
+			if ( is_array( $meter ) ) {
+				$meter['message'] = $this->free_shipping->message( $meter, $language );
+			}
+		}
+
+		if ( $this->budget instanceof Budget_Meter ) {
+			$budget = $this->budget->snapshot();
+
+			if ( is_array( $budget ) ) {
+				$budget['message'] = $this->budget->message( $budget, $language );
+			}
+		}
 
 		return new Cart_DTO(
 			$items,
@@ -497,8 +681,42 @@ final class Cart_Service implements Cart_Service_Interface {
 			$currency,
 			$checkout,
 			(bool) WC()->cart->needs_shipping(),
-			$cart_url
+			$cart_url,
+			$meter,
+			$this->applied_coupons( $currency ),
+			$budget
 		);
+	}
+
+	/**
+	 * Applied coupons from the live WooCommerce cart.
+	 *
+	 * @since 1.0.36
+	 *
+	 * @param string $currency Currency code.
+	 * @return array<int,array<string,string>>
+	 */
+	private function applied_coupons( string $currency ): array {
+		$out = array();
+
+		foreach ( WC()->cart->get_applied_coupons() as $code ) {
+			$code = function_exists( 'wc_format_coupon_code' ) ? wc_format_coupon_code( (string) $code ) : strtolower( trim( (string) $code ) );
+
+			if ( '' === $code ) {
+				continue;
+			}
+
+			$amount = (string) WC()->cart->get_coupon_discount_amount( $code );
+			$money  = Money::from_decimal( $amount, $currency );
+			$label  = $money ? $money->formatted : $amount;
+
+			$out[] = array(
+				'code'     => $code,
+				'discount' => html_entity_decode( wp_strip_all_tags( $label ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			);
+		}
+
+		return $out;
 	}
 
 	/**

@@ -7,6 +7,7 @@
 
 namespace WoassistcartAi\REST;
 
+use WoassistcartAi\Privacy\Chat_Consent;
 use WoassistcartAi\Session\Session_Manager;
 use WoassistcartAi\Support\Uuid;
 
@@ -38,19 +39,29 @@ final class Conversation_Controller extends Abstract_Controller {
 	private Permissions $permissions;
 
 	/**
+	 * First-chat privacy consent.
+	 *
+	 * @since 1.0.41
+	 * @var Chat_Consent|null
+	 */
+	private ?Chat_Consent $consent;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.2.0
 	 *
-	 * @param Error_Mapper    $errors      Error mapper.
-	 * @param Session_Manager $sessions    Session manager.
-	 * @param Permissions     $permissions Permission callbacks.
+	 * @param Error_Mapper     $errors      Error mapper.
+	 * @param Session_Manager  $sessions    Session manager.
+	 * @param Permissions      $permissions Permission callbacks.
+	 * @param Chat_Consent|null $consent    First-chat privacy consent.
 	 */
-	public function __construct( Error_Mapper $errors, Session_Manager $sessions, Permissions $permissions ) {
+	public function __construct( Error_Mapper $errors, Session_Manager $sessions, Permissions $permissions, ?Chat_Consent $consent = null ) {
 		parent::__construct( $errors );
 
 		$this->sessions    = $sessions;
 		$this->permissions = $permissions;
+		$this->consent     = $consent;
 		$this->rest_base   = 'conversations';
 	}
 
@@ -77,6 +88,12 @@ final class Conversation_Controller extends Abstract_Controller {
 							'default'           => 'widget',
 							'enum'              => array( 'widget', 'block', 'shortcode', 'product' ),
 							'sanitize_callback' => 'sanitize_key',
+						),
+						'privacy_consent' => array(
+							'description'       => __( 'Shopper accepted the first-chat privacy notice.', 'woassistcart-ai' ),
+							'type'              => 'boolean',
+							'required'          => false,
+							'default'           => false,
 						),
 					),
 				),
@@ -117,7 +134,15 @@ final class Conversation_Controller extends Abstract_Controller {
 				$actor   = $this->permissions->actors()->from_request( $request );
 				$channel = (string) $request->get_param( 'channel' );
 
+				if ( $this->consent instanceof Chat_Consent && $this->consent->enabled() && ! $this->consent->accepted_request( $request ) ) {
+					return $this->consent->missing_error();
+				}
+
 				$conversation = $this->sessions->resume_or_start( $actor, '' === $channel ? 'widget' : $channel );
+
+				if ( $this->consent instanceof Chat_Consent && $this->consent->enabled() ) {
+					$this->consent->stamp( $conversation );
+				}
 
 				$response = $this->no_cache(
 					$this->respond(

@@ -27,7 +27,10 @@ final class Cart_DTO {
 	 * @param string           $currency       Currency code.
 	 * @param string           $checkout_url   Checkout URL from WooCommerce, or empty.
 	 * @param bool             $needs_shipping Whether shipping is required.
-	 * @param string           $cart_url       Cart URL from WooCommerce, or empty.
+	 * @param string                    $cart_url       Cart URL from WooCommerce, or empty.
+	 * @param array<string,mixed>|null  $free_shipping  Live free-shipping remaining snapshot, or null.
+	 * @param array<int,array<string,string>> $applied_coupons Live applied coupon codes and discounts.
+	 * @param array<string,mixed>|null  $budget         Live remaining-budget snapshot, or null.
 	 */
 	public function __construct(
 		public readonly array $items,
@@ -36,7 +39,10 @@ final class Cart_DTO {
 		public readonly string $currency,
 		public readonly string $checkout_url,
 		public readonly bool $needs_shipping,
-		public readonly string $cart_url = ''
+		public readonly string $cart_url = '',
+		public readonly ?array $free_shipping = null,
+		public readonly array $applied_coupons = array(),
+		public readonly ?array $budget = null
 	) {}
 
 	/**
@@ -63,6 +69,9 @@ final class Cart_DTO {
 			'checkout_url'   => $this->checkout_url,
 			'needs_shipping' => $this->needs_shipping,
 			'cart_url'       => $this->cart_url,
+			'free_shipping'  => $this->free_shipping,
+			'applied_coupons' => $this->applied_coupons,
+			'budget'         => $this->budget,
 			'notice'         => 'Prices and stock are from WooCommerce. Do not invent totals.',
 		);
 	}

@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * @since 0.6.0
  */
-final class Openai_Provider extends Abstract_Provider {
+class Openai_Provider extends Abstract_Provider {
 
 	public const ID = 'openai';
 
@@ -161,8 +161,7 @@ final class Openai_Provider extends Abstract_Provider {
 	protected function chat_url( string $model ): string {
 		unset( $model );
 
-		$base = $this->configured_base_url();
-		$base = '' !== $base ? $base : self::DEFAULT_BASE;
+		$base = $this->resolved_base_url( self::DEFAULT_BASE, array( 'api.openai.com' ) );
 
 		if ( '/chat/completions' === substr( $base, -17 ) ) {
 			return $base;
@@ -192,8 +191,7 @@ final class Openai_Provider extends Abstract_Provider {
 	 * {@inheritDoc}
 	 */
 	protected function probe(): void {
-		$base = $this->configured_base_url();
-		$base = '' !== $base ? $base : self::DEFAULT_BASE;
+		$base = $this->resolved_base_url( self::DEFAULT_BASE, array( 'api.openai.com' ) );
 		$url  = ( '/v1' === substr( $base, -3 ) ) ? $base . '/models' : $base . '/v1/models';
 
 		$this->http->get_json( $url, $this->auth_headers(), $this->get_id(), 15, $this->allow_local() );
@@ -213,6 +211,24 @@ final class Openai_Provider extends Abstract_Provider {
 				'role'         => 'tool',
 				'tool_call_id' => $message->tool_call_id,
 				'content'      => $message->content,
+			);
+		}
+
+		if ( Message::ROLE_USER === $message->role && $message->has_image() ) {
+			return array(
+				'role'    => 'user',
+				'content' => array(
+					array(
+						'type' => 'text',
+						'text' => $message->content,
+					),
+					array(
+						'type'      => 'image_url',
+						'image_url' => array(
+							'url' => 'data:' . $message->image_mime . ';base64,' . $message->image_base64,
+						),
+					),
+				),
 			);
 		}
 

@@ -268,6 +268,42 @@ abstract class Abstract_Provider implements AI_Provider_Interface {
 	}
 
 	/**
+	 * Uses a custom base URL only when it belongs to this vendor or is a local host.
+	 *
+	 * A leftover OpenAI-compatible URL must not redirect OpenAI, Gemini, Claude
+	 * or OpenRouter traffic to another host.
+	 *
+	 * @since 1.0.15
+	 *
+	 * @param string   $default       Vendor default origin.
+	 * @param string[] $allowed_hosts Hosts this adapter may call.
+	 * @return string
+	 */
+	protected function resolved_base_url( string $default, array $allowed_hosts ): string {
+		$custom = $this->configured_base_url();
+
+		if ( '' === $custom ) {
+			return rtrim( $default, '/' );
+		}
+
+		$host = strtolower( trim( (string) wp_parse_url( $custom, PHP_URL_HOST ), '.' ) );
+
+		if ( in_array( $host, $allowed_hosts, true ) ) {
+			return $custom;
+		}
+
+		if ( $this->allow_local() ) {
+			$urls = new \WoassistcartAi\Security\Url_Validator();
+
+			if ( $urls->is_local_host( $host ) ) {
+				return $custom;
+			}
+		}
+
+		return rtrim( $default, '/' );
+	}
+
+	/**
 	 * Whether the local-provider exception is enabled.
 	 *
 	 * @since 0.6.0

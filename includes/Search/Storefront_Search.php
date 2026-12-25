@@ -11,6 +11,7 @@ use WoassistcartAi\Agent\Agent_Context;
 use WoassistcartAi\Sales\Sales_State;
 use WoassistcartAi\Session\Actor;
 use WoassistcartAi\Settings;
+use WoassistcartAi\Stock\Stock_Alternatives;
 use WoassistcartAi\Tools\Catalog\Search_Products_Tool;
 
 defined( 'ABSPATH' ) || exit;
@@ -77,6 +78,7 @@ final class Storefront_Search {
 				'products'    => array(),
 				'similar'     => false,
 				'suggestions' => array(),
+				'filters'     => array(),
 			);
 		}
 
@@ -112,11 +114,20 @@ final class Storefront_Search {
 			$products = $this->with_reasons( $products, $criteria );
 		}
 
+		$language = ( new \WoassistcartAi\Language\Language_Detector() )->detect( $query );
+		$offer    = ( new Stock_Alternatives() )->from_search( $query, $criteria, $products, $language );
+
+		if ( is_array( $offer ) ) {
+			$products = $offer['products'];
+			$similar  = false;
+		}
+
 		return array(
 			'query'       => $query,
 			'products'    => $products,
 			'similar'     => $similar,
 			'suggestions' => array() === $products ? $this->suggestions( $query, $criteria ) : array(),
+			'filters'     => ( new Search_Filter_Chips() )->chips( $query, $criteria, $language ),
 		);
 	}
 

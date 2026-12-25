@@ -85,6 +85,14 @@ final class Recommendation_Service {
 	private Logger_Interface $logger;
 
 	/**
+	 * Merchant pairings and complementary IDs.
+	 *
+	 * @since 1.0.15
+	 * @var Recommendation_Pairings|null
+	 */
+	private ?Recommendation_Pairings $pairings;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.14.0
@@ -96,6 +104,7 @@ final class Recommendation_Service {
 	 * @param Recommendation_Classifier        $classifier  Classifier.
 	 * @param Cache_Interface                  $cache       Cache.
 	 * @param Logger_Interface                 $logger      Logger.
+	 * @param Recommendation_Pairings|null     $pairings    Pairings.
 	 */
 	public function __construct(
 		Recommendation_Config $config,
@@ -104,7 +113,8 @@ final class Recommendation_Service {
 		Related_Product_Source_Interface $related,
 		Recommendation_Classifier $classifier,
 		Cache_Interface $cache,
-		Logger_Interface $logger
+		Logger_Interface $logger,
+		?Recommendation_Pairings $pairings = null
 	) {
 		$this->config      = $config;
 		$this->recommender = $recommender;
@@ -113,6 +123,7 @@ final class Recommendation_Service {
 		$this->classifier  = $classifier;
 		$this->cache       = $cache;
 		$this->logger      = $logger;
+		$this->pairings    = $pairings;
 	}
 
 	/**
@@ -140,6 +151,7 @@ final class Recommendation_Service {
 			return $this->empty_payload( $context, 0, false );
 		}
 
+		$context = $this->resolve_seed( $context );
 		$key     = $this->cache_key( $context );
 		$cached  = $this->cache->get( self::CACHE_GROUP, $key );
 
@@ -151,21 +163,31 @@ final class Recommendation_Service {
 		}
 
 		$seed = 0 < $context->seed_id ? $this->products->get_product( $context->seed_id ) : null;
-		$ai   = null;
+		$ai      = null;
 
-		$upsell_ids  = array();
-		$cross_ids   = array();
-		$related_ids = array();
+		$upsell_ids         = array();
+		$cross_ids          = array();
+		$related_ids        = array();
+		$pairing_ids        = array();
+		$complementary_ids  = array();
 
 		foreach ( $context->seed_ids() as $id ) {
 			$upsell_ids  = array_merge( $upsell_ids, $this->related->upsell_ids( $id ) );
 			$cross_ids   = array_merge( $cross_ids, $this->related->cross_sell_ids( $id ) );
 			$related_ids = array_merge( $related_ids, $this->related->related_ids( $id, 8 ) );
+			$seed_dto    = $this->products->get_product( $id );
+
+			if ( $seed_dto instanceof Product_DTO && $this->pairings instanceof Recommendation_Pairings ) {
+				$pairing_ids       = array_merge( $pairing_ids, $this->pairings->ids_for_product( $seed_dto ) );
+				$complementary_ids = array_merge( $complementary_ids, $this->pairings->complementary_ids( $seed_dto ) );
+			}
 		}
 
-		$upsell_ids  = $this->unique_ids( $upsell_ids );
-		$cross_ids   = $this->unique_ids( $cross_ids );
-		$related_ids = $this->unique_ids( $related_ids );
+		$upsell_ids        = $this->unique_ids( $upsell_ids );
+		$cross_ids         = $this->unique_ids( $cross_ids );
+		$related_ids       = $this->unique_ids( $related_ids );
+		$pairing_ids       = $this->unique_ids( $pairing_ids );
+		$complementary_ids = $this->unique_ids( $complementary_ids );
 
 		$intent = $context->intent;
 
@@ -196,6 +218,8 @@ final class Recommendation_Service {
 				$upsell_ids,
 				$cross_ids,
 				$related_ids,
+				$pairing_ids,
+				$complementary_ids,
 				$used
 			);
 			$candidate_count += $pass['candidate_count'];
@@ -250,10 +274,12 @@ final class Recommendation_Service {
 	 * @param Recommendation_Context         $context     Context.
 	 * @param Product_DTO|null               $seed        Seed.
 	 * @param array<string,mixed>|null       $ai          Optional AI queries.
-	 * @param int[]                          $upsell_ids  WC upsells.
-	 * @param int[]                          $cross_ids   WC cross-sells.
-	 * @param int[]                          $related_ids WC related.
-	 * @param int[]                          $exclude     Already chosen IDs.
+	 * @param int[]                          $upsell_ids         WC upsells.
+	 * @param int[]                          $cross_ids          WC cross-sells.
+	 * @param int[]                          $related_ids        WC related.
+	 * @param int[]                          $pairing_ids        Merchant pairings.
+	 * @param int[]                          $complementary_ids  Complementary catalog IDs.
+	 * @param int[]                          $exclude            Already chosen IDs.
 	 * @return array{products:array<int,array<string,mixed>>,candidate_count:int}
 	 */
 	private function pass(
@@ -264,11 +290,13 @@ final class Recommendation_Service {
 		array $upsell_ids,
 		array $cross_ids,
 		array $related_ids,
+		array $pairing_ids,
+		array $complementary_ids,
 		array $exclude
 	): array {
 		$extra = 'upsell' === $kind
 			? array_merge( $upsell_ids, $related_ids )
-			: array_merge( $cross_ids, $related_ids );
+			: array_merge( $cross_ids, $pairing_ids, $complementary_ids );
 		$extra = $this->unique_ids( $extra );
 
 		$query    = $this->query_for( $kind, $context, $seed, $ai );
@@ -305,6 +333,7 @@ final class Recommendation_Service {
 		$rows    = isset( $payload['recommendations'] ) && is_array( $payload['recommendations'] )
 			? $payload['recommendations']
 			: array();
+		$rows    = $this->prefer_extra_rows( $extra, $rows );
 		$out     = array();
 		$limit   = $this->config->max_results();
 
@@ -319,14 +348,33 @@ final class Recommendation_Service {
 				continue;
 			}
 
-			$classified = $this->classifier->classify( $product, $seed, $upsell_ids, $cross_ids, $related_ids );
+			$forced_cross = 'cross_sell' === $kind && in_array( $product->id, $complementary_ids, true );
+			$forced_pair  = in_array( $product->id, $pairing_ids, true );
+
+			if ( $forced_cross && ! $forced_pair && $this->is_expensive_unrelated( $product, $seed ) ) {
+				continue;
+			}
+
+			$classified = $this->classifier->classify(
+				$product,
+				$seed,
+				'upsell' === $kind ? $this->unique_ids( array_merge( $upsell_ids, $pairing_ids ) ) : $upsell_ids,
+				'cross_sell' === $kind ? $this->unique_ids( array_merge( $cross_ids, $pairing_ids ) ) : $cross_ids,
+				$related_ids
+			);
+
+			if ( $forced_pair ) {
+				$classified = $kind;
+			} elseif ( $forced_cross ) {
+				$classified = 'cross_sell';
+			}
 
 			if ( '' === $classified ) {
 				continue;
 			}
 
 			$accept = $classified === $kind
-				|| ( 'smart' === $classified && 'cross_sell' === $kind );
+				|| ( 'smart' === $classified && 'cross_sell' === $kind && array() === $extra );
 
 			if ( ! $accept ) {
 				continue;
@@ -448,8 +496,18 @@ final class Recommendation_Service {
 	 * @return string
 	 */
 	private function query_for( string $kind, Recommendation_Context $context, ?Product_DTO $seed, ?array $ai ): string {
-		if ( '' !== $context->query ) {
+		$leftover = Recommendation_Intent::leftover_query( $context->query );
+
+		if ( '' !== $leftover ) {
+			return $leftover;
+		}
+
+		if ( '' !== $context->query && '' === Recommendation_Intent::from_message( $context->query ) ) {
 			return $context->query;
+		}
+
+		if ( 'cross_sell' === $kind ) {
+			return '';
 		}
 
 		if ( 'upsell' === $kind && is_array( $ai ) && '' !== (string) ( $ai['upsell_query'] ?? '' ) ) {
@@ -513,6 +571,55 @@ final class Recommendation_Service {
 		}
 
 		return implode( ' ', $kept );
+	}
+
+	/**
+	 * Puts linked, paired and complementary IDs ahead of scored search rows.
+	 *
+	 * @since 1.0.15
+	 *
+	 * @param int[]              $extra Extra catalog IDs.
+	 * @param array<int,mixed>   $rows  Scored recommender rows.
+	 * @return array<int,mixed>
+	 */
+	private function prefer_extra_rows( array $extra, array $rows ): array {
+		$ordered = array();
+		$seen    = array();
+
+		foreach ( $extra as $id ) {
+			$id = absint( $id );
+
+			if ( 1 > $id || isset( $seen[ $id ] ) ) {
+				continue;
+			}
+
+			$ordered[]  = array(
+				'product' => array( 'id' => $id ),
+			);
+			$seen[ $id ] = true;
+		}
+
+		foreach ( $rows as $row ) {
+			$id = 0;
+
+			if ( is_array( $row ) && isset( $row['product']['id'] ) ) {
+				$id = (int) $row['product']['id'];
+			} elseif ( is_array( $row ) && isset( $row['card']['id'] ) ) {
+				$id = (int) $row['card']['id'];
+			}
+
+			if ( 0 < $id && isset( $seen[ $id ] ) ) {
+				continue;
+			}
+
+			$ordered[] = $row;
+
+			if ( 0 < $id ) {
+				$seen[ $id ] = true;
+			}
+		}
+
+		return $ordered;
 	}
 
 	/**
@@ -658,10 +765,46 @@ final class Recommendation_Service {
 				$context->source,
 				$context->query,
 				$this->config->max_results(),
+				4,
+				$this->pairings instanceof Recommendation_Pairings ? $this->pairings->rows() : array(),
 			)
 		);
 
 		return md5( is_string( $material ) ? $material : '' );
+	}
+
+	/**
+	 * Uses a named leftover product as the seed when the shopper mentioned one.
+	 *
+	 * @since 1.0.15
+	 *
+	 * @param Recommendation_Context $context Context.
+	 * @return Recommendation_Context
+	 */
+	private function resolve_seed( Recommendation_Context $context ): Recommendation_Context {
+		if ( 0 < $context->seed_id || ! $this->pairings instanceof Recommendation_Pairings ) {
+			return $context;
+		}
+
+		$leftover = Recommendation_Intent::leftover_query( $context->query );
+
+		if ( '' === $leftover ) {
+			$leftover = '' === Recommendation_Intent::from_message( $context->query ) ? $context->query : '';
+		}
+
+		$id = '' !== $leftover ? $this->pairings->product_id_for_query( $leftover ) : 0;
+
+		if ( 1 > $id ) {
+			return $context;
+		}
+
+		return new Recommendation_Context(
+			$id,
+			$context->cart_ids,
+			$context->intent,
+			$context->source,
+			$context->query
+		);
 	}
 
 	/**

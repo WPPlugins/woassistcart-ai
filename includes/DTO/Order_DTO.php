@@ -7,6 +7,8 @@
 
 namespace WoassistcartAi\DTO;
 
+use WoassistcartAi\Order\Order_Progress;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -75,6 +77,7 @@ final class Order_DTO {
 			),
 			'shipping'       => $this->shipping ? $this->shipping->to_array() : null,
 			'tracking'       => $this->tracking ? $this->tracking->to_array() : null,
+			'progress'       => Order_Progress::for_status( $this->status, null !== $this->tracking ),
 			'notice'         => 'The shopper already sees an order card. Write at most two short sentences. Do not paste status, items, totals or shipping as a paragraph. Do not invent order data.',
 		);
 	}

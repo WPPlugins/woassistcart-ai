@@ -9,6 +9,8 @@ namespace WoassistcartAi;
 
 use WoassistcartAi\Admin\Menu;
 use WoassistcartAi\Admin\Settings_Page;
+use WoassistcartAi\Frontend\Widget_Visibility;
+use WoassistcartAi\LiveChat\Live_Chat;
 use WoassistcartAi\REST\Abstract_Controller;
 use WoassistcartAi\Security\Nonce_Manager;
 
@@ -39,6 +41,22 @@ final class Assets {
 	 * @var string
 	 */
 	public const ADMIN_SCRIPT = 'woassistcart-ai-admin';
+
+	/**
+	 * Admin live-chat dock stylesheet handle.
+	 *
+	 * @since 1.0.58
+	 * @var string
+	 */
+	public const LIVE_STYLE = 'woassistcart-ai-admin-live';
+
+	/**
+	 * Admin live-chat dock script handle.
+	 *
+	 * @since 1.0.58
+	 * @var string
+	 */
+	public const LIVE_SCRIPT = 'woassistcart-ai-admin-live';
 
 	/**
 	 * Storefront stylesheet handle.
@@ -89,18 +107,28 @@ final class Assets {
 	private Nonce_Manager $nonces;
 
 	/**
+	 * Live chat inbox.
+	 *
+	 * @since 1.0.68
+	 * @var Live_Chat
+	 */
+	private Live_Chat $live_chat;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.6.1
 	 *
-	 * @param Settings_Page $page     Settings page.
-	 * @param Settings      $settings Settings.
-	 * @param Nonce_Manager $nonces   REST nonce manager.
+	 * @param Settings_Page $page      Settings page.
+	 * @param Settings      $settings  Settings.
+	 * @param Nonce_Manager $nonces    REST nonce manager.
+	 * @param Live_Chat     $live_chat Live chat inbox.
 	 */
-	public function __construct( Settings_Page $page, Settings $settings, Nonce_Manager $nonces ) {
-		$this->page     = $page;
-		$this->settings = $settings;
-		$this->nonces   = $nonces;
+	public function __construct( Settings_Page $page, Settings $settings, Nonce_Manager $nonces, Live_Chat $live_chat ) {
+		$this->page      = $page;
+		$this->settings  = $settings;
+		$this->nonces    = $nonces;
+		$this->live_chat = $live_chat;
 	}
 
 	/**
@@ -112,6 +140,70 @@ final class Assets {
 	 */
 	public function register(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_live_dock' ) );
+	}
+
+	/**
+	 * Shows the live-chat dock on every admin screen.
+	 *
+	 * @since 1.0.58
+	 *
+	 * @return void
+	 */
+	public function enqueue_live_dock(): void {
+		if ( ! current_user_can( 'manage_woocommerce' ) || ! $this->settings->get_bool( 'live_chat_enabled', true ) ) {
+			return;
+		}
+
+		$style = 'assets/css/admin-live.css';
+
+		if ( is_readable( WOASSISTCART_AI_PLUGIN_DIR . $style ) ) {
+			wp_enqueue_style(
+				self::LIVE_STYLE,
+				WOASSISTCART_AI_PLUGIN_URL . $style,
+				array(),
+				$this->version( $style )
+			);
+		}
+
+		$script = 'assets/js/admin-live.js';
+
+		if ( ! is_readable( WOASSISTCART_AI_PLUGIN_DIR . $script ) ) {
+			return;
+		}
+
+		wp_enqueue_script(
+			self::LIVE_SCRIPT,
+			WOASSISTCART_AI_PLUGIN_URL . $script,
+			array(),
+			$this->version( $script ),
+			true
+		);
+
+		$unread = $this->live_chat->enabled() ? $this->live_chat->unread_count( get_current_user_id() ) : 0;
+
+		wp_localize_script(
+			self::LIVE_SCRIPT,
+			'woassistcartAiLiveDock',
+			array(
+				'restRoot' => esc_url_raw( rest_url( Abstract_Controller::namespace_name() ) ),
+				'nonce'    => $this->nonces->create(),
+				'unread'   => $unread,
+				'strings'  => array(
+					'open'     => __( 'Live chat', 'woassistcart-ai' ),
+					'empty'    => __( 'No live chats right now.', 'woassistcart-ai' ),
+					'reply'    => __( 'Write a reply', 'woassistcart-ai' ),
+					'send'     => __( 'Send', 'woassistcart-ai' ),
+					'back'     => __( 'All chats', 'woassistcart-ai' ),
+					'shopper'  => __( 'Shopper', 'woassistcart-ai' ),
+					'team'     => __( 'You', 'woassistcart-ai' ),
+					'error'    => __( 'Could not send that reply.', 'woassistcart-ai' ),
+					'waiting'  => __( 'Waiting', 'woassistcart-ai' ),
+					'online'   => __( 'Online', 'woassistcart-ai' ),
+					'offline'  => __( 'Offline', 'woassistcart-ai' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -141,7 +233,7 @@ final class Assets {
 
 		$appearance = $this->settings->widget_appearance();
 
-		if ( $this->settings->is_enabled( 'widget' ) && ! empty( $appearance['floating'] ) ) {
+		if ( $this->settings->is_enabled( 'widget' ) && ! empty( $appearance['floating'] ) && ( new Widget_Visibility( $this->settings ) )->allows_floating() ) {
 			$this->enqueue_widget();
 		}
 	}
@@ -254,6 +346,10 @@ final class Assets {
 
 			if ( is_user_logged_in() ) {
 				$boot['nonce'] = $this->nonces->create();
+			}
+
+			if ( current_user_can( 'manage_woocommerce' ) ) {
+				$boot['demoAllowed'] = true;
 			}
 
 			wp_localize_script( self::WIDGET_SCRIPT, 'woassistcartAiBoot', $boot );

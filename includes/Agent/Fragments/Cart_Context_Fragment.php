@@ -70,7 +70,13 @@ final class Cart_Context_Fragment implements Prompt_Fragment_Interface {
 
 			$body = array() === $lines ? 'empty' : implode( "\n", $lines );
 
-			return "Current cart (live WooCommerce read):\n" . $body . "\nItem count: " . $cart->item_count . '. Totals must be copied from get_cart, never calculated.';
+			$shipping = '';
+
+			if ( is_array( $cart->free_shipping ) && ! empty( $cart->free_shipping['message'] ) ) {
+				$shipping = "\nFree shipping: " . (string) $cart->free_shipping['message'];
+			}
+
+			return "Current cart (live WooCommerce read):\n" . $body . "\nItem count: " . $cart->item_count . '. Totals must be copied from get_cart, never calculated.' . $shipping;
 		} catch ( Cart_Exception $exception ) {
 			unset( $exception );
 

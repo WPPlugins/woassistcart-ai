@@ -46,6 +46,7 @@ final class Search_Criteria {
 	 * @param bool                 $include_out_of_stock Whether out-of-stock rows may be returned.
 	 * @param string               $gender        men|women|kids|''.
 	 * @param bool                 $similar       Whether this is a relaxed fallback query.
+	 * @param bool                 $featured      Restrict to featured items.
 	 */
 	public function __construct(
 		public readonly string $query = '',
@@ -68,7 +69,8 @@ final class Search_Criteria {
 		public readonly ?float $price_around = null,
 		public readonly bool $include_out_of_stock = false,
 		public readonly string $gender = '',
-		public readonly bool $similar = false
+		public readonly bool $similar = false,
+		public readonly bool $featured = false
 	) {}
 
 	/**
@@ -167,7 +169,8 @@ final class Search_Criteria {
 			self::optional_price( $args['price_around'] ?? null ),
 			! empty( $args['include_out_of_stock'] ),
 			$gender,
-			! empty( $args['similar'] )
+			! empty( $args['similar'] ),
+			! empty( $args['featured'] )
 		);
 	}
 
@@ -201,6 +204,9 @@ final class Search_Criteria {
 				'include_out_of_stock'  => $this->include_out_of_stock || $extracted->include_out_of_stock,
 				'gender'                => '' !== $this->gender ? $this->gender : $extracted->gender,
 				'similar'               => $this->similar || $extracted->similar,
+				'featured'              => $this->featured || $extracted->featured,
+				'orderby'               => 'relevance' !== $this->orderby ? $this->orderby : $extracted->orderby,
+				'order'                 => 'relevance' !== $this->orderby ? $this->order : $extracted->order,
 			)
 		);
 	}
@@ -360,6 +366,7 @@ final class Search_Criteria {
 			'include_out_of_stock' => $this->include_out_of_stock,
 			'gender'               => $this->gender,
 			'similar'              => $this->similar,
+			'featured'             => $this->featured,
 		);
 	}
 
@@ -393,7 +400,8 @@ final class Search_Criteria {
 			array_key_exists( 'price_around', $overrides ) ? ( null === $overrides['price_around'] ? null : (float) $overrides['price_around'] ) : $this->price_around,
 			array_key_exists( 'include_out_of_stock', $overrides ) ? (bool) $overrides['include_out_of_stock'] : $this->include_out_of_stock,
 			array_key_exists( 'gender', $overrides ) ? (string) $overrides['gender'] : $this->gender,
-			array_key_exists( 'similar', $overrides ) ? (bool) $overrides['similar'] : $this->similar
+			array_key_exists( 'similar', $overrides ) ? (bool) $overrides['similar'] : $this->similar,
+			array_key_exists( 'featured', $overrides ) ? (bool) $overrides['featured'] : $this->featured
 		);
 	}
 

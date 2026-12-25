@@ -104,6 +104,10 @@ final class Floating_Launcher {
 
 		$appearance = $this->settings->widget_appearance();
 
-		return ! empty( $appearance['floating'] );
+		if ( empty( $appearance['floating'] ) ) {
+			return false;
+		}
+
+		return ( new Widget_Visibility( $this->settings ) )->allows_floating();
 	}
 }

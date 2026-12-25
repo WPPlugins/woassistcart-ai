@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name:          WoAssistCart AI
+ * Plugin Name:          WoAssistCart AI – AI Shopping Assistant & Live Chat for WooCommerce
  * Description:          AI shopping assistant for WooCommerce. The assistant understands customer intent and calls approved tools; WooCommerce remains the single source of truth for products, prices, stock, variations, carts and orders.
- * Version:              1.0.4
+ * Version:              1.0.5
  * Requires at least:    6.2
  * Requires PHP:         8.1
  * Author:               wprobust
@@ -26,8 +26,8 @@ if ( defined( 'WOASSISTCART_AI_VERSION' ) ) {
 	return;
 }
 
-define( 'WOASSISTCART_AI_VERSION', '1.0.4' );
-define( 'WOASSISTCART_AI_DB_VERSION', 1 );
+define( 'WOASSISTCART_AI_VERSION', '1.0.5' );
+define( 'WOASSISTCART_AI_DB_VERSION', 5 );
 define( 'WOASSISTCART_AI_PLUGIN_FILE', __FILE__ );
 define( 'WOASSISTCART_AI_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WOASSISTCART_AI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

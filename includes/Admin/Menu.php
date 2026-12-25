@@ -10,11 +10,7 @@ namespace WoassistcartAi\Admin;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Adds the plugin's screen under the WooCommerce menu.
- *
- * Living under WooCommerce rather than at the top level is deliberate: this is a
- * WooCommerce extension, and store owners look for it where the rest of their
- * commerce settings are.
+ * Adds the plugin's screen as a top-level admin menu.
  *
  * @since 0.2.0
  */
@@ -71,13 +67,14 @@ final class Menu {
 	 * @return void
 	 */
 	public function register(): void {
-		$hook_suffix = add_submenu_page(
-			'woocommerce',
+		$hook_suffix = add_menu_page(
 			__( 'WoAssistCart AI', 'woassistcart-ai' ),
 			__( 'WoAssistCart AI', 'woassistcart-ai' ),
 			self::CAPABILITY,
 			self::PAGE_SLUG,
-			array( $this->page, 'render' )
+			array( $this->page, 'render' ),
+			'dashicons-cart',
+			56
 		);
 
 		$this->hook_suffix = is_string( $hook_suffix ) ? $hook_suffix : '';

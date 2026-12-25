@@ -105,8 +105,16 @@ final class Widget_Renderer {
 		if ( 'floating' === $mode ) {
 			$classes[] = 'woassistcart-ai--floating';
 			$classes[] = 'bottom-left' === $position ? 'woassistcart-ai--pos-bottom-left' : 'woassistcart-ai--pos-bottom-right';
+
+			if ( $this->settings->get_bool( 'widget_hide_mobile', false ) ) {
+				$classes[] = 'woassistcart-ai--hide-mobile';
+			}
 		} else {
 			$classes[] = 'woassistcart-ai--inline';
+		}
+
+		if ( 'on' === ( $appearance['darkMode'] ?? 'off' ) ) {
+			$classes[] = 'woassistcart-ai--dark';
 		}
 
 		$attrs = sprintf(
@@ -184,7 +192,16 @@ final class Widget_Renderer {
 
 		$parts = array();
 
+		$dark = 'on' === ( $appearance['darkMode'] ?? 'off' );
+
 		foreach ( $map as $prop => $value ) {
+			if ( $dark && '--woassistcart-ai-assistant' === $prop && empty( $appearance['assistantCustom'] ) ) {
+				continue;
+			}
+			if ( $dark && '--woassistcart-ai-assistant-text' === $prop && empty( $appearance['assistantTextCustom'] ) ) {
+				continue;
+			}
+
 			$hex = Settings::hex_color( $value, '' );
 			if ( '' !== $hex ) {
 				$parts[] = $prop . ':' . $hex;

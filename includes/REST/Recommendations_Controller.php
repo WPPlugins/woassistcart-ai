@@ -8,9 +8,12 @@
 namespace WoassistcartAi\REST;
 
 use WoassistcartAi\Frontend\Ui_Payload;
+use WoassistcartAi\Language\Language_Resolver;
+use WoassistcartAi\Language\Shopper_Copy;
 use WoassistcartAi\Recommendation\Recommendation_Config;
 use WoassistcartAi\Recommendation\Recommendation_Context_Builder;
 use WoassistcartAi\Recommendation\Recommendation_Service;
+use WoassistcartAi\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -149,6 +152,8 @@ final class Recommendations_Controller extends Abstract_Controller {
 				}
 
 				$blocks = array();
+				$locale = function_exists( 'determine_locale' ) ? determine_locale() : '';
+				$lang   = ( new Language_Resolver( new Settings() ) )->resolve( '', '', false, is_string( $locale ) ? $locale : '' );
 
 				foreach ( $payload['blocks'] as $block ) {
 					if ( ! is_array( $block ) ) {
@@ -161,9 +166,11 @@ final class Recommendations_Controller extends Abstract_Controller {
 						continue;
 					}
 
+					$kind = sanitize_key( (string) ( $block['kind'] ?? 'smart' ) );
+
 					$blocks[] = array(
-						'kind'     => sanitize_key( (string) ( $block['kind'] ?? 'smart' ) ),
-						'headline' => isset( $block['headline'] ) ? (string) $block['headline'] : '',
+						'kind'     => $kind,
+						'headline' => Shopper_Copy::headline( $lang->code, $kind, $source ),
 						'products' => $cards,
 					);
 				}

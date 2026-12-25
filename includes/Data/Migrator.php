@@ -9,6 +9,10 @@ namespace WoassistcartAi\Data;
 
 use WoassistcartAi\Contracts\Logger_Interface;
 use WoassistcartAi\Data\Migrations\Migration_001_Initial;
+use WoassistcartAi\Data\Migrations\Migration_002_Analytics;
+use WoassistcartAi\Data\Migrations\Migration_003_Cart_Recovery;
+use WoassistcartAi\Data\Migrations\Migration_004_Stock_Alerts;
+use WoassistcartAi\Data\Migrations\Migration_005_Wishlist;
 use WoassistcartAi\Data\Migrations\Migration_Interface;
 use WoassistcartAi\Settings;
 
@@ -140,6 +144,10 @@ final class Migrator {
 	public function migrations(): array {
 		$migrations = array(
 			new Migration_001_Initial(),
+			new Migration_002_Analytics(),
+			new Migration_003_Cart_Recovery(),
+			new Migration_004_Stock_Alerts(),
+			new Migration_005_Wishlist(),
 		);
 
 		usort(

@@ -12,9 +12,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Supported shopper-facing AI languages. WordPress admin i18n is a separate system.
  *
- * Free edition includes five response languages plus Auto Detect. Additional
- * languages unlock in WoAssistCart AI Pro.
- *
  * @since 0.16.0
  */
 final class Language_Catalog {
@@ -26,12 +23,12 @@ final class Language_Catalog {
 	public const DEFAULT_CODE = 'en';
 
 	/**
-	 * ISO 639-1 codes available in the free edition.
+	 * ISO 639-1 codes available in this package.
 	 *
 	 * @since 0.16.0
 	 * @var string[]
 	 */
-	private const CODES = array( 'en', 'es', 'fr', 'de', 'ar' );
+	private const CODES = array( 'en', 'es', 'fr', 'de', 'it', 'pt', 'ar', 'bn', 'hi', 'zh', 'ja' );
 
 	/**
 	 * English names used in privileged system instructions. Never customer text.
@@ -44,7 +41,13 @@ final class Language_Catalog {
 		'es' => 'Spanish',
 		'fr' => 'French',
 		'de' => 'German',
+		'it' => 'Italian',
+		'pt' => 'Portuguese',
 		'ar' => 'Arabic',
+		'bn' => 'Bengali',
+		'hi' => 'Hindi',
+		'zh' => 'Chinese',
+		'ja' => 'Japanese',
 	);
 
 	/**
@@ -140,7 +143,13 @@ final class Language_Catalog {
 			'es' => __( 'Spanish', 'woassistcart-ai' ),
 			'fr' => __( 'French', 'woassistcart-ai' ),
 			'de' => __( 'German', 'woassistcart-ai' ),
+			'it' => __( 'Italian', 'woassistcart-ai' ),
+			'pt' => __( 'Portuguese', 'woassistcart-ai' ),
 			'ar' => __( 'Arabic', 'woassistcart-ai' ),
+			'bn' => __( 'Bengali', 'woassistcart-ai' ),
+			'hi' => __( 'Hindi', 'woassistcart-ai' ),
+			'zh' => __( 'Chinese', 'woassistcart-ai' ),
+			'ja' => __( 'Japanese', 'woassistcart-ai' ),
 		);
 
 		return $labels[ $code ] ?? $code;
@@ -210,15 +219,7 @@ final class Language_Catalog {
 
 		$prefix = substr( $locale, 0, 2 );
 
-		$map = array(
-			'en' => 'en',
-			'es' => 'es',
-			'fr' => 'fr',
-			'de' => 'de',
-			'ar' => 'ar',
-		);
-
-		return $map[ $prefix ] ?? '';
+		return self::is_supported( $prefix ) ? $prefix : '';
 	}
 
 	/**

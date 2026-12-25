@@ -9,6 +9,10 @@ declare( strict_types=1 );
 
 namespace WoassistcartAi\Cron;
 
+use WoassistcartAi\Analytics\Analytics_Service;
+use WoassistcartAi\Recovery\Cart_Recovery_Service;
+use WoassistcartAi\Stock\Stock_Alert_Service;
+use WoassistcartAi\Wishlist\Wishlist_Service;
 use WoassistcartAi\Contracts\Conversation_Repository_Interface;
 use WoassistcartAi\Contracts\Logger_Interface;
 use WoassistcartAi\Data\Repository\Audit_Repository;
@@ -107,6 +111,38 @@ final class Daily_Cleanup_Job {
 	private Logger_Interface $logger;
 
 	/**
+	 * Analytics service.
+	 *
+	 * @since 1.0.10
+	 * @var Analytics_Service|null
+	 */
+	private ?Analytics_Service $analytics;
+
+	/**
+	 * Cart recovery.
+	 *
+	 * @since 1.0.11
+	 * @var Cart_Recovery_Service|null
+	 */
+	private ?Cart_Recovery_Service $recovery;
+
+	/**
+	 * Stock alerts.
+	 *
+	 * @since 1.0.12
+	 * @var Stock_Alert_Service|null
+	 */
+	private ?Stock_Alert_Service $stock_alerts;
+
+	/**
+	 * Wishlist.
+	 *
+	 * @since 1.0.23
+	 * @var Wishlist_Service|null
+	 */
+	private ?Wishlist_Service $wishlist;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.2.0
@@ -118,6 +154,7 @@ final class Daily_Cleanup_Job {
 	 * @param Audit_Repository                  $audit         Audit repository.
 	 * @param Settings                          $settings      Settings.
 	 * @param Logger_Interface                  $logger        Logger.
+	 * @param Analytics_Service|null            $analytics     Analytics.
 	 */
 	public function __construct(
 		Conversation_Repository_Interface $conversations,
@@ -126,7 +163,11 @@ final class Daily_Cleanup_Job {
 		Usage_Repository $usage,
 		Audit_Repository $audit,
 		Settings $settings,
-		Logger_Interface $logger
+		Logger_Interface $logger,
+		?Analytics_Service $analytics = null,
+		?Cart_Recovery_Service $recovery = null,
+		?Stock_Alert_Service $stock_alerts = null,
+		?Wishlist_Service $wishlist = null
 	) {
 		$this->conversations = $conversations;
 		$this->intents       = $intents;
@@ -135,6 +176,10 @@ final class Daily_Cleanup_Job {
 		$this->audit         = $audit;
 		$this->settings      = $settings;
 		$this->logger        = $logger;
+		$this->analytics     = $analytics;
+		$this->recovery      = $recovery;
+		$this->stock_alerts  = $stock_alerts;
+		$this->wishlist      = $wishlist;
 	}
 
 	/**
@@ -173,6 +218,10 @@ final class Daily_Cleanup_Job {
 				$now - ( $this->settings->retention_days( 'audit' ) * DAY_IN_SECONDS ),
 				self::BATCH_SIZE
 			),
+			'analytics'     => $this->analytics ? $this->analytics->purge_expired( self::BATCH_SIZE ) : 0,
+			'recovery'      => $this->recovery ? $this->recovery->purge_expired( self::BATCH_SIZE ) : 0,
+			'stock_alerts'  => $this->stock_alerts ? $this->stock_alerts->purge_expired( self::BATCH_SIZE ) : 0,
+			'wishlist'      => $this->wishlist ? $this->wishlist->purge_expired( self::BATCH_SIZE ) : 0,
 		);
 
 		$this->intents->expire_stale( self::BATCH_SIZE );

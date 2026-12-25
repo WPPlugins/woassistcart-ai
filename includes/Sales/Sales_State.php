@@ -131,6 +131,54 @@ final class Sales_State {
 	private string $pending_order_number = '';
 
 	/**
+	 * Guided-selling need phrase.
+	 *
+	 * @since 1.0.14
+	 * @var string
+	 */
+	private string $guided_need = '';
+
+	/**
+	 * Active playbook name.
+	 *
+	 * @since 1.0.14
+	 * @var string
+	 */
+	private string $guided_playbook = '';
+
+	/**
+	 * Question waiting for the shopper.
+	 *
+	 * @since 1.0.14
+	 * @var string
+	 */
+	private string $pending_question = '';
+
+	/**
+	 * Playbook questions for the current guided chat.
+	 *
+	 * @since 1.0.14
+	 * @var string[]
+	 */
+	private array $guided_questions = array();
+
+	/**
+	 * Answers keyed by question.
+	 *
+	 * @since 1.0.14
+	 * @var array<string,string>
+	 */
+	private array $guided_answers = array();
+
+	/**
+	 * Size collected during guided selling.
+	 *
+	 * @since 1.0.14
+	 * @var string
+	 */
+	private string $guided_size = '';
+
+	/**
 	 * Builds state from conversation meta.
 	 *
 	 * @since 0.8.0
@@ -182,6 +230,25 @@ final class Sales_State {
 				$state->stage = $stage;
 			}
 		}
+
+		if ( isset( $meta['guided_need'] ) && is_string( $meta['guided_need'] ) ) {
+			$state->guided_need = substr( sanitize_text_field( $meta['guided_need'] ), 0, 80 );
+		}
+
+		if ( isset( $meta['guided_playbook'] ) && is_string( $meta['guided_playbook'] ) ) {
+			$state->guided_playbook = substr( sanitize_text_field( $meta['guided_playbook'] ), 0, 80 );
+		}
+
+		if ( isset( $meta['pending_question'] ) && is_string( $meta['pending_question'] ) ) {
+			$state->pending_question = substr( sanitize_text_field( $meta['pending_question'] ), 0, 160 );
+		}
+
+		if ( isset( $meta['guided_size'] ) && is_string( $meta['guided_size'] ) ) {
+			$state->guided_size = substr( sanitize_text_field( $meta['guided_size'] ), 0, 20 );
+		}
+
+		$state->guided_questions = self::string_list( $meta['guided_questions'] ?? array(), 6, 160 );
+		$state->guided_answers   = self::answer_map( $meta['guided_answers'] ?? array() );
 
 		$state->refresh_stage();
 
@@ -406,6 +473,23 @@ final class Sales_State {
 	}
 
 	/**
+	 * Remembers the product the shopper is viewing.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param int $product_id Product ID.
+	 * @return void
+	 */
+	public function remember_shown_product( int $product_id ): void {
+		if ( $product_id < 1 ) {
+			return;
+		}
+
+		$this->add_product_id( $product_id );
+		$this->last_shown_ids = array( $product_id );
+	}
+
+	/**
 	 * Order number waiting for guest verification.
 	 *
 	 * @since 0.10.0
@@ -506,7 +590,165 @@ final class Sales_State {
 			'last_shown_ids'       => $this->last_shown_ids,
 			'pending_order_number' => $this->pending_order_number,
 			'stage'                => $this->stage,
+			'guided_need'          => $this->guided_need,
+			'guided_playbook'      => $this->guided_playbook,
+			'pending_question'     => $this->pending_question,
+			'guided_questions'     => $this->guided_questions,
+			'guided_answers'       => $this->guided_answers,
+			'guided_size'          => $this->guided_size,
 		);
+	}
+
+	/**
+	 * Starts a guided-selling chat.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @param string   $need      Catalog need.
+	 * @param string   $playbook  Playbook name.
+	 * @param string[] $questions Questions.
+	 * @return void
+	 */
+	public function start_guided( string $need, string $playbook, array $questions ): void {
+		$this->guided_need      = substr( sanitize_text_field( $need ), 0, 80 );
+		$this->guided_playbook  = substr( sanitize_text_field( $playbook ), 0, 80 );
+		$this->guided_questions = self::string_list( $questions, 6, 160 );
+		$this->guided_answers   = array();
+		$this->pending_question = '';
+		$this->guided_size      = '';
+		$this->stage            = self::STAGE_QUALIFY;
+	}
+
+	/**
+	 * Clears guided-selling memory.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @return void
+	 */
+	public function clear_guided(): void {
+		$this->guided_need      = '';
+		$this->guided_playbook  = '';
+		$this->pending_question = '';
+		$this->guided_questions = array();
+		$this->guided_answers   = array();
+		$this->guided_size      = '';
+	}
+
+	/**
+	 * Current guided need.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @return string
+	 */
+	public function get_guided_need(): string {
+		return $this->guided_need;
+	}
+
+	/**
+	 * Question waiting for an answer.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @return string
+	 */
+	public function get_pending_question(): string {
+		return $this->pending_question;
+	}
+
+	/**
+	 * Sets the question waiting for an answer.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @param string $question Question.
+	 * @return void
+	 */
+	public function set_pending_question( string $question ): void {
+		$this->pending_question = substr( sanitize_text_field( $question ), 0, 160 );
+	}
+
+	/**
+	 * Playbook questions for this guided chat.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @return string[]
+	 */
+	public function get_guided_questions(): array {
+		return $this->guided_questions;
+	}
+
+	/**
+	 * Records one guided answer.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @param string $question Question.
+	 * @param string $answer   Answer.
+	 * @return void
+	 */
+	public function record_guided_answer( string $question, string $answer ): void {
+		$question = substr( sanitize_text_field( $question ), 0, 160 );
+		$answer   = substr( sanitize_text_field( $answer ), 0, 200 );
+
+		if ( '' === $question || '' === $answer ) {
+			return;
+		}
+
+		$this->guided_answers[ $question ] = $answer;
+	}
+
+	/**
+	 * Whether a guided question already has an answer.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @param string $question Question.
+	 * @return bool
+	 */
+	public function has_guided_answer( string $question ): bool {
+		return isset( $this->guided_answers[ $question ] );
+	}
+
+	/**
+	 * Stores a collected size.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @param string $size Size.
+	 * @return void
+	 */
+	public function set_guided_size( string $size ): void {
+		$this->guided_size = substr( sanitize_text_field( $size ), 0, 20 );
+	}
+
+	/**
+	 * Catalog query after guided answers.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @return string
+	 */
+	public function search_query_from_guided(): string {
+		$query = $this->guided_need;
+
+		foreach ( $this->guided_answers as $question => $answer ) {
+			if ( preg_match( '/\b(?:budget|price|cost|spend|size)\b/i', (string) $question ) ) {
+				continue;
+			}
+
+			if ( preg_match( '/\b(?:snack|kind|type)\b/i', (string) $question ) && '' !== $answer ) {
+				$query = $answer;
+			}
+		}
+
+		if ( '' !== $this->guided_size ) {
+			$query = trim( $query . ' ' . $this->guided_size );
+		}
+
+		return '' !== $query ? $query : $this->query;
 	}
 
 	/**
@@ -804,6 +1046,71 @@ final class Sales_State {
 		if ( count( $this->variation_ids ) > self::MAX_IDS ) {
 			$this->variation_ids = array_slice( $this->variation_ids, -self::MAX_IDS );
 		}
+	}
+
+	/**
+	 * Sanitizes a short string list.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @param mixed $value  Raw list.
+	 * @param int   $max    Maximum items.
+	 * @param int   $length Maximum item length.
+	 * @return string[]
+	 */
+	private static function string_list( mixed $value, int $max, int $length ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$out = array();
+
+		foreach ( $value as $item ) {
+			$item = substr( sanitize_text_field( (string) $item ), 0, $length );
+
+			if ( '' !== $item && ! in_array( $item, $out, true ) ) {
+				$out[] = $item;
+			}
+
+			if ( count( $out ) >= $max ) {
+				break;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Sanitizes guided answers.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @param mixed $value Raw map.
+	 * @return array<string,string>
+	 */
+	private static function answer_map( mixed $value ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$out = array();
+
+		foreach ( $value as $question => $answer ) {
+			$question = substr( sanitize_text_field( (string) $question ), 0, 160 );
+			$answer   = substr( sanitize_text_field( (string) $answer ), 0, 200 );
+
+			if ( '' === $question || '' === $answer ) {
+				continue;
+			}
+
+			$out[ $question ] = $answer;
+
+			if ( count( $out ) >= 6 ) {
+				break;
+			}
+		}
+
+		return $out;
 	}
 
 	/**

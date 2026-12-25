@@ -88,13 +88,14 @@ final class Session_Manager implements \WoassistcartAi\Contracts\Turn_Recorder_I
 	 *
 	 * @since 0.2.0
 	 *
-	 * @param Actor               $actor   Server-resolved actor.
-	 * @param string              $channel Surface label, e.g. `widget`, `block`, `product`.
-	 * @param array<string,mixed> $meta    Meta payload; no personal data.
+	 * @param Actor               $actor        Server-resolved actor.
+	 * @param string              $channel      Surface label, e.g. `widget`, `block`, `product`.
+	 * @param array<string,mixed> $meta         Meta payload; no personal data.
+	 * @param bool                $bind_session Whether to store the UUID on the WooCommerce session.
 	 * @return Conversation
 	 * @throws \WoassistcartAi\Exceptions\Data_Exception When the row cannot be written.
 	 */
-	public function start( Actor $actor, string $channel = 'widget', array $meta = array() ): Conversation {
+	public function start( Actor $actor, string $channel = 'widget', array $meta = array(), bool $bind_session = true ): Conversation {
 		$draft = Conversation_Draft::for_actor(
 			$actor,
 			sanitize_key( $channel ),
@@ -106,7 +107,9 @@ final class Session_Manager implements \WoassistcartAi\Contracts\Turn_Recorder_I
 
 		$conversation = $this->conversations->create( $draft );
 
-		$this->bridge->set_conversation_pointer( $conversation->uuid );
+		if ( $bind_session ) {
+			$this->bridge->set_conversation_pointer( $conversation->uuid );
+		}
 
 		/**
 		 * Fires when a new AI conversation is created (not on resume).

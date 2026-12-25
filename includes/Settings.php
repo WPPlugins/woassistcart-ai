@@ -135,12 +135,19 @@ final class Settings {
 			'sales_ask_clarifying'         => true,
 			'ai_language'                  => 'auto',
 			'ai_language_remember'         => true,
+			'support_email'                => '',
 			'ai_fallback_messages'         => array(),
 			'widget_floating'              => true,
+			'invite_enabled'               => false,
+			'invite_delay'                 => 8,
+			'invite_scroll'                => 40,
+			'invite_product'               => true,
+			'invite_message'               => '',
 			'widget_position'              => 'bottom-right',
 			'widget_title'                 => '',
 			'widget_greeting'              => '',
 			'widget_avatar'                => 0,
+			'widget_launcher_icon'         => 0,
 			'widget_accent'                => '#0073ee',
 			'widget_color_user'            => '',
 			'widget_color_user_text'       => '',
@@ -159,7 +166,7 @@ final class Settings {
 			'nl_search_examples'           => array(),
 			'nl_search_per_page'           => 8,
 			'nl_search_explain'            => true,
-		) + self::search_defaults() + self::recommendation_defaults() + self::recovery_defaults() + self::analytics_defaults();
+		) + self::search_defaults() + self::recommendation_defaults() + self::knowledge_defaults() + self::handoff_defaults() + self::setup_defaults() + self::disclosure_defaults() + self::recovery_defaults() + self::analytics_defaults() + self::stock_alert_defaults() + self::voice_image_defaults() + self::guided_selling_defaults() + self::lead_defaults() + self::feedback_defaults() + self::blocklist_defaults() + self::widget_page_defaults() + self::channel_defaults() + self::mcp_defaults() + self::checkout_defaults() + self::wishlist_defaults() + self::webhook_defaults() + self::order_request_defaults() + self::free_shipping_defaults() + self::buy_again_defaults() + self::recently_viewed_defaults() + self::low_stock_defaults() + self::card_rating_defaults() + self::gift_finder_defaults() + self::size_guide_defaults() + self::backorder_defaults() + self::offline_hours_defaults() + self::chat_consent_defaults() + self::dark_mode_defaults() + self::budget_defaults();
 	}
 
 	/**
@@ -181,6 +188,11 @@ final class Settings {
 			'search_fallback_enabled'     => true,
 			'search_ai_timeout'           => 0,
 			'dynamic_search_examples'     => true,
+			'search_typo_enabled'         => true,
+			'search_synonyms_enabled'     => true,
+			'search_synonyms'             => array(),
+			'search_gtin_enabled'         => true,
+			'search_semantic_enabled'     => true,
 		);
 	}
 
@@ -199,6 +211,394 @@ final class Settings {
 			'rec_cart'         => true,
 			'rec_chat'         => true,
 			'rec_ai_intent'    => true,
+			'rec_pairings'     => array(),
+		);
+	}
+
+	/**
+	 * Approved policy and FAQ pages.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function knowledge_defaults(): array {
+		return array(
+			'policy_enabled'         => true,
+			'policy_page_ids'        => array(),
+			'faq_page_ids'           => array(),
+			'knowledge_base_enabled' => true,
+			'knowledge_page_ids'     => array(),
+			'knowledge_notes'        => array(),
+		);
+	}
+
+	/**
+	 * Human handoff defaults.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function handoff_defaults(): array {
+		return array(
+			'handoff_enabled'   => true,
+			'handoff_email'     => '',
+			'live_chat_enabled' => true,
+		);
+	}
+
+	/**
+	 * Cancel and refund request defaults.
+	 *
+	 * @since 1.0.25
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function order_request_defaults(): array {
+		return array(
+			'order_requests_enabled' => true,
+		);
+	}
+
+	/**
+	 * Lead capture defaults.
+	 *
+	 * @since 1.0.10
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function lead_defaults(): array {
+		return array(
+			'lead_capture_enabled'  => false,
+			'lead_capture_required' => false,
+			'lead_capture_consent'  => true,
+		);
+	}
+
+	/**
+	 * Answer feedback defaults.
+	 *
+	 * @since 1.0.12
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function feedback_defaults(): array {
+		return array(
+			'feedback_enabled' => true,
+		);
+	}
+
+	/**
+	 * Competitor blocklist defaults.
+	 *
+	 * @since 1.0.13
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function blocklist_defaults(): array {
+		return array(
+			'competitor_blocklist' => array(),
+		);
+	}
+
+	/**
+	 * Floating widget page targeting defaults.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function widget_page_defaults(): array {
+		return array(
+			'widget_pages'            => 'all',
+			'widget_exclude_page_ids' => array(),
+			'widget_hide_checkout'    => false,
+			'widget_hide_mobile'      => false,
+		);
+	}
+
+	/**
+	 * First-chat privacy consent defaults.
+	 *
+	 * @since 1.0.41
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function chat_consent_defaults(): array {
+		return array(
+			'chat_consent_enabled' => false,
+			'chat_consent_text'    => '',
+		);
+	}
+
+	/**
+	 * Storefront dark mode defaults.
+	 *
+	 * @since 1.0.42
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function dark_mode_defaults(): array {
+		return array(
+			'widget_dark_mode' => 'off',
+		);
+	}
+
+	/**
+	 * Remaining-budget defaults.
+	 *
+	 * @since 1.0.44
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function budget_defaults(): array {
+		return array(
+			'budget_meter_enabled' => false,
+		);
+	}
+
+	/**
+	 * Sanitizes the storefront dark mode setting.
+	 *
+	 * @since 1.0.42
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string off|on|auto
+	 */
+	public static function sanitize_dark_mode( mixed $value ): string {
+		$mode = sanitize_key( (string) $value );
+
+		return in_array( $mode, array( 'off', 'on', 'auto' ), true ) ? $mode : 'off';
+	}
+
+	/**
+	 * WhatsApp and Telegram channel defaults.
+	 *
+	 * @since 1.0.20
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function channel_defaults(): array {
+		return array(
+			'whatsapp_enabled'         => false,
+			'whatsapp_number'          => '',
+			'whatsapp_prefill'         => '',
+			'whatsapp_api_enabled'     => false,
+			'whatsapp_phone_id'        => '',
+			'whatsapp_verify_token'    => '',
+			'telegram_enabled'         => false,
+			'telegram_username'        => '',
+			'telegram_prefill'         => '',
+			'telegram_bot_enabled'     => false,
+			'telegram_webhook_secret'  => '',
+		);
+	}
+
+	/**
+	 * MCP server defaults.
+	 *
+	 * @since 1.0.21
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function mcp_defaults(): array {
+		return array(
+			'mcp_enabled' => false,
+		);
+	}
+
+	/**
+	 * In-chat checkout defaults.
+	 *
+	 * @since 1.0.22
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function checkout_defaults(): array {
+		return array(
+			'in_chat_checkout_enabled' => false,
+		);
+	}
+
+	/**
+	 * Wishlist and price-drop watch defaults.
+	 *
+	 * @since 1.0.23
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function wishlist_defaults(): array {
+		return array(
+			'wishlist_enabled'         => false,
+			'wishlist_from_name'       => '',
+			'wishlist_from_email'      => '',
+			'wishlist_subject'         => '',
+			'wishlist_retention_days'  => 90,
+		);
+	}
+
+	/**
+	 * Zapier, Make and n8n webhook defaults.
+	 *
+	 * @since 1.0.24
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function webhook_defaults(): array {
+		return array(
+			'webhook_enabled'     => false,
+			'webhook_url'         => '',
+			'webhook_secret'      => '',
+			'webhook_allow_local' => false,
+			'webhook_events'      => \WoassistcartAi\Webhooks\Webhook_Dispatcher::default_events(),
+		);
+	}
+
+	/**
+	 * Free-shipping remaining-amount defaults.
+	 *
+	 * @since 1.0.26
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function free_shipping_defaults(): array {
+		return array(
+			'free_shipping_meter_enabled' => false,
+		);
+	}
+
+	/**
+	 * Buy-again defaults.
+	 *
+	 * @since 1.0.27
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function buy_again_defaults(): array {
+		return array(
+			'buy_again_enabled' => false,
+		);
+	}
+
+	/**
+	 * Recently viewed defaults.
+	 *
+	 * @since 1.0.28
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function recently_viewed_defaults(): array {
+		return array(
+			'recently_viewed_enabled' => false,
+		);
+	}
+
+	/**
+	 * Low stock badge defaults.
+	 *
+	 * @since 1.0.29
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function low_stock_defaults(): array {
+		return array(
+			'low_stock_badge_enabled' => false,
+		);
+	}
+
+	/**
+	 * Product card rating defaults.
+	 *
+	 * @since 1.0.30
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function card_rating_defaults(): array {
+		return array(
+			'card_ratings_enabled' => false,
+		);
+	}
+
+	/**
+	 * Gift finder defaults.
+	 *
+	 * @since 1.0.32
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function gift_finder_defaults(): array {
+		return array(
+			'gift_finder_enabled' => false,
+		);
+	}
+
+	/**
+	 * Size guide defaults.
+	 *
+	 * @since 1.0.33
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function size_guide_defaults(): array {
+		return array(
+			'size_guide_enabled' => false,
+		);
+	}
+
+	/**
+	 * Backorder message defaults.
+	 *
+	 * @since 1.0.34
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function backorder_defaults(): array {
+		return array(
+			'backorder_message_enabled' => false,
+		);
+	}
+
+	/**
+	 * Store hours and offline chat notice defaults.
+	 *
+	 * @since 1.0.39
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function offline_hours_defaults(): array {
+		return array(
+			'offline_hours_enabled' => false,
+			'offline_message'       => '',
+			'offline_hours'         => \WoassistcartAi\Store\Store_Hours::default_hours(),
+		);
+	}
+
+	/**
+	 * Setup wizard and product-page ask defaults.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function setup_defaults(): array {
+		return array(
+			'setup_complete'     => false,
+			'ask_product_enabled' => true,
+		);
+	}
+
+	/**
+	 * Storefront AI disclosure defaults.
+	 *
+	 * @since 1.0.9
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function disclosure_defaults(): array {
+		return array(
+			'ai_disclosure_enabled' => false,
+			'ai_disclosure_text'    => '',
 		);
 	}
 
@@ -264,6 +664,51 @@ final class Settings {
 	}
 
 	/**
+	 * Back-in-stock alert defaults.
+	 *
+	 * @since 1.0.12
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function stock_alert_defaults(): array {
+		return array(
+			'stock_alerts_enabled'         => false,
+			'stock_alerts_from_name'       => '',
+			'stock_alerts_from_email'      => '',
+			'stock_alerts_subject'         => '',
+			'stock_alerts_retention_days'  => 90,
+		);
+	}
+
+	/**
+	 * Voice and image shopping defaults.
+	 *
+	 * @since 1.0.13
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function voice_image_defaults(): array {
+		return array(
+			'voice_enabled'        => true,
+			'image_search_enabled' => true,
+		);
+	}
+
+	/**
+	 * Guided selling defaults.
+	 *
+	 * @since 1.0.14
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function guided_selling_defaults(): array {
+		return array(
+			'guided_selling_enabled' => false,
+			'sales_playbooks'        => array(),
+		);
+	}
+
+	/**
 	 * Returns the defaults for the provider option.
 	 *
 	 * @since 0.2.0
@@ -279,6 +724,7 @@ final class Settings {
 			'max_output_tokens' => 1024,
 			'timeout'           => 30,
 			'base_url'          => '',
+			'custom_model'      => '',
 			'allow_local_host'  => false,
 		);
 	}
@@ -584,7 +1030,8 @@ final class Settings {
 		$user      = self::hex_color( $this->get_string( 'widget_color_user', '' ), '' );
 		$send      = self::hex_color( $this->get_string( 'widget_color_send', '' ), '' );
 		$launcher  = self::hex_color( $this->get_string( 'widget_color_launcher', '' ), '' );
-		$assistant = self::hex_color( $this->get_string( 'widget_color_assistant', '' ), '' );
+		$assistant      = self::hex_color( $this->get_string( 'widget_color_assistant', '' ), '' );
+		$assistant_text = self::hex_color( $this->get_string( 'widget_color_assistant_text', '' ), '' );
 
 		$title    = $this->get_string( 'widget_title', '' );
 		$greeting = $this->get_string( 'widget_greeting', '' );
@@ -594,12 +1041,16 @@ final class Settings {
 			'position'      => $position,
 			'title'         => '' !== $title ? $title : self::default_widget_title(),
 			'greeting'      => '' !== $greeting ? $greeting : self::default_widget_greeting(),
-			'avatar'        => $this->widget_avatar_url(),
+			'avatar'        => $this->widget_image_url( 'widget_avatar' ),
+			'launcherImage' => $this->widget_image_url( 'widget_launcher_icon' ),
 			'accent'        => $accent,
 			'user'          => '' !== $user ? $user : $accent,
 			'userText'      => self::hex_color( $this->get_string( 'widget_color_user_text', '' ), '#ffffff' ),
 			'assistant'     => '' !== $assistant ? $assistant : '#ffffff',
-			'assistantText' => self::hex_color( $this->get_string( 'widget_color_assistant_text', '' ), '#111111' ),
+			'assistantText' => '' !== $assistant_text ? $assistant_text : '#111111',
+			'assistantCustom' => '' !== $assistant && '#ffffff' !== strtolower( $assistant ),
+			'assistantTextCustom' => '' !== $assistant_text && '#111111' !== strtolower( $assistant_text ),
+			'darkMode'      => self::sanitize_dark_mode( $this->get_string( 'widget_dark_mode', 'off' ) ),
 			'send'          => '' !== $send ? $send : $accent,
 			'sendText'      => self::hex_color( $this->get_string( 'widget_color_send_text', '' ), '#ffffff' ),
 			'launcher'      => '' !== $launcher ? $launcher : $accent,
@@ -675,14 +1126,15 @@ final class Settings {
 	}
 
 	/**
-	 * Public URL for the chatbot avatar, if one is set.
+	 * Public URL for a widget image attachment.
 	 *
-	 * @since 0.11.0
+	 * @since 1.0.43
 	 *
+	 * @param string $key Setting key.
 	 * @return string
 	 */
-	private function widget_avatar_url(): string {
-		$id = $this->get_int( 'widget_avatar', 0 );
+	private function widget_image_url( string $key ): string {
+		$id = $this->get_int( $key, 0 );
 
 		if ( 1 > $id || ! function_exists( 'wp_get_attachment_image_url' ) ) {
 			return '';

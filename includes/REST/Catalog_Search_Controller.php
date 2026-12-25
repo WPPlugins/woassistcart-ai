@@ -145,6 +145,7 @@ final class Catalog_Search_Controller extends Abstract_Controller {
 							'products'    => $cards,
 							'similar'     => ! empty( $result['similar'] ),
 							'suggestions' => array_values( array_map( 'strval', $result['suggestions'] ) ),
+							'filters'     => $this->ui->search_filters( isset( $result['filters'] ) && is_array( $result['filters'] ) ? $result['filters'] : array() ),
 						)
 					)
 				);

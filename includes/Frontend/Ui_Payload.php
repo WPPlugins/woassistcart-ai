@@ -85,8 +85,50 @@ final class Ui_Payload {
 			$payload['searchExamples'] = $examples;
 		}
 
+		$filters = $this->search_filters( isset( $meta['search_filters'] ) && is_array( $meta['search_filters'] ) ? $meta['search_filters'] : array() );
+
+		if ( array() !== $filters ) {
+			$payload['searchFilters'] = $filters;
+		}
+
 		if ( isset( $meta['notice'] ) && 'ai_api' === $meta['notice'] ) {
 			$payload['notice'] = 'ai_api';
+		}
+
+		if ( ! empty( $meta['handoff'] ) ) {
+			$payload['handoff'] = true;
+		}
+
+		if ( ! empty( $meta['live_chat'] ) ) {
+			$payload['live_chat'] = sanitize_key( (string) $meta['live_chat'] );
+		}
+
+		if ( ! empty( $meta['open_checkout'] ) ) {
+			$payload['openCheckout'] = true;
+		}
+
+		if ( ! empty( $meta['open_wishlist'] ) ) {
+			$payload['openWishlist'] = true;
+		}
+
+		if ( ! empty( $meta['open_order_request'] ) ) {
+			$payload['openOrderRequest'] = true;
+			$payload['orderRequestType'] = 'refund' === ( $meta['order_request_type'] ?? '' ) ? 'refund' : 'cancel';
+			$payload['orderNumber']      = isset( $meta['order_number'] ) ? sanitize_text_field( (string) $meta['order_number'] ) : '';
+		}
+
+		if ( isset( $meta['wishlist'] ) && is_array( $meta['wishlist'] ) ) {
+			$payload['wishlist'] = $meta['wishlist'];
+		}
+
+		if ( ! empty( $meta['live_messages'] ) && is_array( $meta['live_messages'] ) ) {
+			$payload['live_messages'] = $meta['live_messages'];
+		}
+
+		$coupons = $this->coupon_cards_from_meta( $meta );
+
+		if ( array() !== $coupons ) {
+			$payload['coupons'] = $coupons;
 		}
 
 		return $payload;
@@ -196,11 +238,94 @@ final class Ui_Payload {
 			'comparison'   => $comparison ? $this->normalize_comparison( $comparison ) : null,
 			'confirmation' => $confirmation,
 			'cart'         => $cart ? $this->normalize_cart( $cart ) : null,
+			'coupons'      => array(),
 		);
 
 		unset( $payload['html'] );
 
 		return $payload;
+	}
+
+	/**
+	 * Trusted coupon cards from turn meta.
+	 *
+	 * @since 1.0.9
+	 *
+	 * @param array<string,mixed> $meta Turn meta.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function coupon_cards_from_meta( array $meta ): array {
+		if ( empty( $meta['coupons'] ) || ! is_array( $meta['coupons'] ) ) {
+			return array();
+		}
+
+		$out = array();
+
+		foreach ( $meta['coupons'] as $coupon ) {
+			if ( ! is_array( $coupon ) ) {
+				continue;
+			}
+
+			$code = isset( $coupon['code'] ) ? $this->plain_text( (string) $coupon['code'], 40 ) : '';
+
+			if ( '' === $code ) {
+				continue;
+			}
+
+			$out[] = array(
+				'_schema'       => 'coupon_card.v1',
+				'code'          => $code,
+				'label'         => isset( $coupon['label'] ) ? $this->plain_text( (string) $coupon['label'], 80 ) : '',
+				'description'   => isset( $coupon['description'] ) ? $this->plain_text( (string) $coupon['description'], 180 ) : '',
+				'minimum'       => isset( $coupon['minimum'] ) && is_numeric( $coupon['minimum'] ) ? (float) $coupon['minimum'] : null,
+				'expires'       => isset( $coupon['expires'] ) ? $this->plain_text( (string) $coupon['expires'], 20 ) : '',
+				'free_shipping' => ! empty( $coupon['free_shipping'] ),
+			);
+
+			if ( 8 <= count( $out ) ) {
+				break;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Removable search-filter chips for the widget.
+	 *
+	 * @since 1.0.45
+	 *
+	 * @param array<int,mixed> $filters Raw chips.
+	 * @return array<int,array{id:string,label:string,query:string}>
+	 */
+	public function search_filters( array $filters ): array {
+		$out = array();
+
+		foreach ( $filters as $filter ) {
+			if ( ! is_array( $filter ) ) {
+				continue;
+			}
+
+			$id    = strtolower( preg_replace( '/[^a-z0-9:_-]/', '', (string) ( $filter['id'] ?? '' ) ) ?? '' );
+			$label = $this->plain_text( (string) ( $filter['label'] ?? '' ), 80 );
+			$query = $this->plain_text( (string) ( $filter['query'] ?? '' ), 200 );
+
+			if ( '' === $id || '' === $label || '' === $query ) {
+				continue;
+			}
+
+			$out[] = array(
+				'id'    => $id,
+				'label' => $label,
+				'query' => $query,
+			);
+
+			if ( 8 <= count( $out ) ) {
+				break;
+			}
+		}
+
+		return $out;
 	}
 
 	/**
@@ -390,12 +515,20 @@ final class Ui_Payload {
 			'price'        => $price,
 			'stock_status' => $this->sanitizer->sanitize( isset( $product['stock_status'] ) ? (string) $product['stock_status'] : '', 32 ),
 			'in_stock'     => ! empty( $product['in_stock'] ) || ( isset( $product['stock_status'] ) && 'instock' === $product['stock_status'] ),
+			'backorder'    => ! empty( $product['backorder'] ) || ( isset( $product['stock_status'] ) && 'onbackorder' === $product['stock_status'] ),
 			'on_sale'      => ! empty( $product['on_sale'] ),
 			'purchasable'  => ! array_key_exists( 'purchasable', $product ) || ! empty( $product['purchasable'] ),
 		);
 
 		if ( isset( $product['stock_quantity'] ) && is_numeric( $product['stock_quantity'] ) ) {
 			$card['stock_quantity'] = max( 0, (int) $product['stock_quantity'] );
+		}
+
+		$review_count = isset( $product['review_count'] ) ? (int) $product['review_count'] : 0;
+
+		if ( $review_count > 0 && isset( $product['average_rating'] ) && is_numeric( $product['average_rating'] ) ) {
+			$card['average_rating'] = round( (float) $product['average_rating'], 1 );
+			$card['review_count']   = $review_count;
 		}
 
 		if ( isset( $product['reason'] ) && is_string( $product['reason'] ) && '' !== $product['reason'] ) {
@@ -550,14 +683,113 @@ final class Ui_Payload {
 
 		$total = $this->formatted_total( $cart['totals']['total'] ?? null );
 		$subtotal = $this->formatted_total( $cart['totals']['subtotal'] ?? null );
+		$discount = $this->formatted_total( $cart['totals']['discount_total'] ?? null );
 
 		return array(
 			'item_count'   => isset( $cart['item_count'] ) ? max( 0, (int) $cart['item_count'] ) : 0,
 			'subtotal'     => $subtotal,
+			'discount'     => $discount,
 			'total'        => $total,
 			'checkout_url' => $this->safe_url( isset( $cart['checkout_url'] ) ? (string) $cart['checkout_url'] : '' ),
 			'cart_url'     => $this->safe_url( isset( $cart['cart_url'] ) ? (string) $cart['cart_url'] : '' ),
 			'cards'        => $cards,
+			'free_shipping' => $this->normalize_free_shipping( $cart['free_shipping'] ?? null ),
+			'applied_coupons' => $this->normalize_applied_coupons( $cart['applied_coupons'] ?? null ),
+			'budget' => $this->normalize_budget( $cart['budget'] ?? null ),
+		);
+	}
+
+	/**
+	 * Applied coupon rows for the mini-cart.
+	 *
+	 * @since 1.0.36
+	 *
+	 * @param mixed $value Raw applied coupons.
+	 * @return array<int,array<string,string>>
+	 */
+	private function normalize_applied_coupons( mixed $value ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$out = array();
+
+		foreach ( $value as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+
+			$code = $this->plain_text( isset( $row['code'] ) ? (string) $row['code'] : '', 40 );
+
+			if ( '' === $code ) {
+				continue;
+			}
+
+			$out[] = array(
+				'code'     => $code,
+				'discount' => $this->formatted_total( $row['discount'] ?? '' ),
+			);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Free-shipping remaining snapshot for the widget.
+	 *
+	 * @since 1.0.26
+	 *
+	 * @param mixed $value Raw snapshot.
+	 * @return array<string,mixed>|null
+	 */
+	private function normalize_free_shipping( mixed $value ): ?array {
+		if ( ! is_array( $value ) ) {
+			return null;
+		}
+
+		$message = $this->plain_text( isset( $value['message'] ) ? (string) $value['message'] : '', 240 );
+
+		if ( '' === $message && empty( $value['available'] ) ) {
+			return null;
+		}
+
+		return array(
+			'available'  => ! empty( $value['available'] ),
+			'qualified'  => ! empty( $value['qualified'] ),
+			'remaining'  => $this->formatted_total( $value['remaining'] ?? ( $value['remaining_formatted'] ?? '' ) ),
+			'minimum'    => $this->formatted_total( $value['minimum'] ?? ( $value['minimum_formatted'] ?? '' ) ),
+			'message'    => $message,
+			'status'     => $this->plain_text( isset( $value['status'] ) ? (string) $value['status'] : '', 20 ),
+		);
+	}
+
+	/**
+	 * Remaining-budget snapshot for the widget.
+	 *
+	 * @since 1.0.44
+	 *
+	 * @param mixed $value Raw snapshot.
+	 * @return array<string,mixed>|null
+	 */
+	private function normalize_budget( mixed $value ): ?array {
+		if ( ! is_array( $value ) ) {
+			return null;
+		}
+
+		$message = $this->plain_text( isset( $value['message'] ) ? (string) $value['message'] : '', 240 );
+
+		if ( '' === $message && empty( $value['available'] ) ) {
+			return null;
+		}
+
+		return array(
+			'available' => ! empty( $value['available'] ),
+			'over'      => ! empty( $value['over'] ),
+			'reached'   => ! empty( $value['reached'] ),
+			'remaining' => $this->formatted_total( $value['remaining'] ?? ( $value['remaining_formatted'] ?? '' ) ),
+			'budget'    => $this->formatted_total( $value['budget'] ?? ( $value['budget_formatted'] ?? '' ) ),
+			'message'   => $message,
+			'status'    => $this->plain_text( isset( $value['status'] ) ? (string) $value['status'] : '', 20 ),
 		);
 	}
 
@@ -738,6 +970,62 @@ final class Ui_Payload {
 			'items'          => $items,
 			'shipping'       => $shipping,
 			'tracking'       => $tracking,
+			'progress'       => $this->normalize_progress( $order['progress'] ?? null, isset( $order['status'] ) ? (string) $order['status'] : '', null !== $tracking ),
+		);
+	}
+
+	/**
+	 * Progress steps from the live order payload.
+	 *
+	 * @since 1.0.9
+	 *
+	 * @param mixed  $progress     Raw progress.
+	 * @param string $status       Status slug.
+	 * @param bool   $has_tracking Whether tracking is present.
+	 * @return array{current:string,steps:array<int,array{key:string,label:string,state:string}>}
+	 */
+	private function normalize_progress( mixed $progress, string $status, bool $has_tracking ): array {
+		$fallback = \WoassistcartAi\Order\Order_Progress::for_status( $status, $has_tracking );
+
+		if ( ! is_array( $progress ) || empty( $progress['steps'] ) || ! is_array( $progress['steps'] ) ) {
+			return $fallback;
+		}
+
+		$steps = array();
+
+		foreach ( $progress['steps'] as $step ) {
+			if ( ! is_array( $step ) ) {
+				continue;
+			}
+
+			$key   = $this->sanitizer->sanitize( isset( $step['key'] ) ? (string) $step['key'] : '', 32 );
+			$label = $this->plain_text( isset( $step['label'] ) ? (string) $step['label'] : '', 40 );
+			$state = isset( $step['state'] ) ? sanitize_key( (string) $step['state'] ) : '';
+
+			if ( '' === $key || '' === $label || ! in_array( $state, array( 'done', 'current', 'upcoming' ), true ) ) {
+				continue;
+			}
+
+			$steps[] = array(
+				'key'   => $key,
+				'label' => $label,
+				'state' => $state,
+			);
+
+			if ( 6 <= count( $steps ) ) {
+				break;
+			}
+		}
+
+		if ( array() === $steps ) {
+			return $fallback;
+		}
+
+		$current = $this->sanitizer->sanitize( isset( $progress['current'] ) ? (string) $progress['current'] : '', 32 );
+
+		return array(
+			'current' => '' !== $current ? $current : $fallback['current'],
+			'steps'   => $steps,
 		);
 	}
 

@@ -24,6 +24,7 @@ final class Cart_Exception extends WoassistcartAi_Exception {
 	public const INVALID_QUANTITY   = 'invalid_quantity';
 	public const ITEM_NOT_FOUND     = 'cart_item_not_found';
 	public const UNAVAILABLE        = 'cart_unavailable';
+	public const INVALID_COUPON     = 'invalid_coupon';
 
 	/**
 	 * Machine-readable error code.
@@ -193,6 +194,22 @@ final class Cart_Exception extends WoassistcartAi_Exception {
 			self::UNAVAILABLE,
 			'WooCommerce cart is not available on this request.',
 			__( 'The cart is unavailable right now.', 'woassistcart-ai' )
+		);
+	}
+
+	/**
+	 * Coupon code is missing, unpublished, or WooCommerce refused it.
+	 *
+	 * @since 1.0.9
+	 *
+	 * @param string $user_message Customer-safe message.
+	 * @return self
+	 */
+	public static function invalid_coupon( string $user_message = '' ): self {
+		return new self(
+			self::INVALID_COUPON,
+			'Coupon code is missing, unpublished, or was refused by WooCommerce.',
+			'' !== $user_message ? $user_message : __( 'That coupon is not available.', 'woassistcart-ai' )
 		);
 	}
 }

@@ -27,6 +27,7 @@ final class Message_Repository extends Abstract_Repository implements Message_St
 	public const ROLE_SYSTEM    = 'system';
 	public const ROLE_USER      = 'user';
 	public const ROLE_ASSISTANT = 'assistant';
+	public const ROLE_AGENT     = 'agent';
 	public const ROLE_TOOL      = 'tool';
 
 	/**
@@ -101,6 +102,144 @@ final class Message_Repository extends Abstract_Repository implements Message_St
 		}
 
 		return array_reverse( $rows );
+	}
+
+	/**
+	 * Messages after a sequence number, oldest first.
+	 *
+	 * @since 1.0.17
+	 *
+	 * @param int $conversation_id Conversation row ID.
+	 * @param int $after           Last seen sequence.
+	 * @param int $limit           Maximum rows.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function get_after( int $conversation_id, int $after = 0, int $limit = 50 ): array {
+		$db = $this->db();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+		$rows = $db->get_results(
+			$db->prepare(
+				'SELECT id, seq, role, content, created_at FROM %i WHERE conversation_id = %d AND seq > %d ORDER BY seq ASC LIMIT %d',
+				$this->table(),
+				$conversation_id,
+				max( 0, $after ),
+				$this->clamp_batch( $limit )
+			),
+			ARRAY_A
+		);
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Shopper and assistant messages for CSV export, oldest first.
+	 *
+	 * @since 1.0.11
+	 *
+	 * @param int $conversation_id Conversation row ID.
+	 * @param int $limit           Maximum rows.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function get_transcript( int $conversation_id, int $limit = 500 ): array {
+		$db    = $this->db();
+		$limit = max( 1, min( 500, $limit ) );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+		$rows = $db->get_results(
+			$db->prepare(
+				'SELECT seq, role, content, created_at FROM %i WHERE conversation_id = %d AND role IN (%s, %s, %s) ORDER BY seq ASC LIMIT %d',
+				$this->table(),
+				$conversation_id,
+				self::ROLE_USER,
+				self::ROLE_ASSISTANT,
+				self::ROLE_AGENT,
+				$limit
+			),
+			ARRAY_A
+		);
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Latest message ID for one role.
+	 *
+	 * @since 1.0.12
+	 *
+	 * @param int    $conversation_id Conversation row ID.
+	 * @param string $role            Message role.
+	 * @return int
+	 */
+	public function last_id( int $conversation_id, string $role ): int {
+		$db = $this->db();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+		$id = $db->get_var(
+			$db->prepare(
+				'SELECT id FROM %i WHERE conversation_id = %d AND role = %s ORDER BY seq DESC LIMIT 1',
+				$this->table(),
+				$conversation_id,
+				$role
+			)
+		);
+
+		return (int) $id;
+	}
+
+	/**
+	 * One message that belongs to a conversation.
+	 *
+	 * @since 1.0.12
+	 *
+	 * @param int $message_id      Message ID.
+	 * @param int $conversation_id Conversation row ID.
+	 * @return array<string,mixed>|null
+	 */
+	public function find_in_conversation( int $message_id, int $conversation_id ): ?array {
+		if ( $message_id < 1 || $conversation_id < 1 ) {
+			return null;
+		}
+
+		$db = $this->db();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+		$row = $db->get_row(
+			$db->prepare(
+				'SELECT id, seq, role, content, created_at FROM %i WHERE id = %d AND conversation_id = %d LIMIT 1',
+				$this->table(),
+				$message_id,
+				$conversation_id
+			),
+			ARRAY_A
+		);
+
+		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * Latest message body for one role.
+	 *
+	 * @since 1.0.8
+	 *
+	 * @param int    $conversation_id Conversation row ID.
+	 * @param string $role            Message role.
+	 * @return string
+	 */
+	public function last_content( int $conversation_id, string $role ): string {
+		$db = $this->db();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table owned by this plugin.
+		$content = $db->get_var(
+			$db->prepare(
+				'SELECT content FROM %i WHERE conversation_id = %d AND role = %s ORDER BY seq DESC LIMIT 1',
+				$this->table(),
+				$conversation_id,
+				$role
+			)
+		);
+
+		return is_string( $content ) ? $content : '';
 	}
 
 	/**

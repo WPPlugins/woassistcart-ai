@@ -64,7 +64,8 @@ final class Agent_Context implements Agent_Context_Interface {
 		private readonly string $locale = '',
 		private readonly bool $read_only = true,
 		private Sales_State $sales = new Sales_State(),
-		private readonly string $response_language = ''
+		private readonly string $response_language = '',
+		private readonly int $viewing_product_id = 0
 	) {}
 
 	/**
@@ -135,6 +136,13 @@ final class Agent_Context implements Agent_Context_Interface {
 	 */
 	public function get_response_language(): string {
 		return $this->response_language;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_viewing_product_id(): int {
+		return max( 0, $this->viewing_product_id );
 	}
 
 	/**

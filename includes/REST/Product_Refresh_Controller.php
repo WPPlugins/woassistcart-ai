@@ -132,6 +132,12 @@ final class Product_Refresh_Controller extends Abstract_Controller {
 						}
 						$card['stock_status'] = $live->stock_status;
 						$card['in_stock']     = $live->in_stock;
+						$card['backorder']    = $live->backorder || 'onbackorder' === $live->stock_status;
+						if ( null !== $live->stock_quantity ) {
+							$card['stock_quantity'] = max( 0, (int) $live->stock_quantity );
+						} else {
+							unset( $card['stock_quantity'] );
+						}
 					}
 
 					$cards[] = $card;
